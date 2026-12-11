@@ -1,0 +1,18 @@
+services:
+  cohear:
+    build:
+      context: .
+      args:
+        COHEAR_REF: ${COHEAR_REF:-master}
+    image: local/cohear:latest
+    environment:
+      MODEL_SIZE: ${MODEL_SIZE:-nano}
+      ACCURACY: ${ACCURACY:-balanced}
+      DEVICE: ${DEVICE:-cpu}
+      LANGUAGE: ${LANGUAGE:-de}
+      CPU_THREADS: ${CPU_THREADS:-8}
+    volumes:
+      - ./models:/opt/cohear/models:ro
+    ports:
+      - "${PORT:-8012}:8080"
+    restart: unless-stopped

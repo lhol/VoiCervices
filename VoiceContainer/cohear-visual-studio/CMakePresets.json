@@ -1,0 +1,41 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    { "name": "windows-x64-cpu", "inherits": "base", "architecture": { "value": "x64", "strategy": "external" } },
+    { "name": "windows-arm64-cpu", "inherits": "base", "architecture": { "value": "arm64", "strategy": "external" } },
+    { "name": "linux-x64-cpu", "inherits": "base" },
+    { "name": "linux-arm64-cpu", "inherits": "base" },
+    {
+      "name": "windows-x64-cuda13",
+      "inherits": "windows-x64-cpu",
+      "cacheVariables": {
+        "COHEAR_CUDA": "ON",
+        "CMAKE_CUDA_ARCHITECTURES": "75;80;86;89;90;100;120"
+      }
+    },
+    {
+      "name": "linux-x64-cuda13",
+      "inherits": "linux-x64-cpu",
+      "cacheVariables": {
+        "COHEAR_CUDA": "ON",
+        "CMAKE_CUDA_ARCHITECTURES": "75;80;86;89;90;100;120"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-x64-cpu", "configurePreset": "windows-x64-cpu" },
+    { "name": "windows-arm64-cpu", "configurePreset": "windows-arm64-cpu" },
+    { "name": "linux-x64-cpu", "configurePreset": "linux-x64-cpu" },
+    { "name": "linux-arm64-cpu", "configurePreset": "linux-arm64-cpu" },
+    { "name": "windows-x64-cuda13", "configurePreset": "windows-x64-cuda13" },
+    { "name": "linux-x64-cuda13", "configurePreset": "linux-x64-cuda13" }
+  ]
+}

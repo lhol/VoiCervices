@@ -1,0 +1,19 @@
+services:
+  fast-cohere-transcribe:
+    build:
+      context: .
+      args:
+        FAST_COHERE_REF: ${FAST_COHERE_REF:-main}
+    image: local/fast-cohere-transcribe:latest
+    environment:
+      MODEL_SIZE: ${MODEL_SIZE:-nano}
+      ACCURACY: ${ACCURACY:-balanced}
+      LANGUAGE: ${LANGUAGE:-de}
+      CPU_THREADS: ${CPU_THREADS:-8}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - ./models:/opt/fast/models
+      - ./outputs:/opt/fast/outputs
+    ports:
+      - "${PORT:-8011}:8080"
+    restart: unless-stopped

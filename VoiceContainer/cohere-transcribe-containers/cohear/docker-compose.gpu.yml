@@ -1,0 +1,25 @@
+services:
+  cohear-gpu:
+    build:
+      context: .
+      dockerfile: Dockerfile.cuda
+      args:
+        COHEAR_REF: ${COHEAR_REF:-master}
+        CUDA_ARCHITECTURES: ${CUDA_ARCHITECTURES:-75}
+        CUDA_DEVEL_IMAGE: ${CUDA_DEVEL_IMAGE:-nvidia/cuda:13.0.2-devel-ubuntu24.04}
+        CUDA_RUNTIME_IMAGE: ${CUDA_RUNTIME_IMAGE:-nvidia/cuda:13.0.2-runtime-ubuntu24.04}
+    image: local/cohear:cuda
+    environment:
+      MODEL_SIZE: ${MODEL_SIZE:-nano}
+      ACCURACY: ${ACCURACY:-balanced}
+      DEVICE: cuda
+      LANGUAGE: ${LANGUAGE:-de}
+      CPU_THREADS: ${CPU_THREADS:-8}
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    volumes:
+      - ./models:/opt/cohear/models:ro
+    ports:
+      - "${GPU_PORT:-8013}:8080"
+    gpus: all
+    restart: unless-stopped

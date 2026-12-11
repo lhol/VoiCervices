@@ -1,0 +1,32 @@
+services:
+  transcription:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+      - "${WYOMING_BIND:-0.0.0.0}:${WYOMING_PORT:-10300}:10300"
+    volumes:
+      - ${COHEAR_BINARY_HOST:-./bin/cohear}:/opt/cohear/cohear:ro
+      - ${COHEAR_MODELS_HOST:-./models}:/models:ro
+      - ./data:/data
+    tmpfs:
+      - /tmp/cohear:size=2g,mode=1777
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+
+  transcription-gpu:
+    extends:
+      service: transcription
+    profiles: ["gpu"]
+    ports:
+      - "${GPU_HTTP_BIND:-127.0.0.1}:${GPU_HTTP_PORT:-8081}:8080"
+      - "${GPU_WYOMING_BIND:-0.0.0.0}:${GPU_WYOMING_PORT:-10301}:10300"
+    environment:
+      COHEAR_CUDA: "true"
+    gpus: all

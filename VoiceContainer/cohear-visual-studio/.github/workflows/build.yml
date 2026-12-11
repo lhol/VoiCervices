@@ -1,0 +1,106 @@
+name: Build
+
+on:
+  push:
+    branches: [mainbuilder]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64 CPU
+            os: windows-latest
+            preset: windows-x64-cpu
+            artifact: cohear-windows-x64-cpu
+          - name: Windows ARM64 CPU
+            os: windows-11-arm
+            preset: windows-arm64-cpu
+            artifact: cohear-windows-arm64-cpu
+          - name: Linux x64 CPU
+            os: ubuntu-24.04
+            preset: linux-x64-cpu
+            artifact: cohear-linux-x64-cpu
+          - name: Linux ARM64 CPU
+            os: ubuntu-24.04-arm
+            preset: linux-arm64-cpu
+            artifact: cohear-linux-arm64-cpu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch cohear
+        shell: bash
+        run: ./scripts/fetch-cohear.sh
+      - name: Configure
+        shell: bash
+        run: cmake --preset "${{ matrix.preset }}"
+      - name: Build
+        shell: bash
+        run: cmake --build --preset "${{ matrix.preset }}" --parallel
+      - name: Stage binaries
+        shell: bash
+        run: ./scripts/package-build.sh "${{ matrix.preset }}" dist/${{ matrix.artifact }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  cuda-linux-x64:
+    name: Linux x64 CUDA 13
+    runs-on: ubuntu-24.04
+    container:
+      image: nvidia/cuda:13.0.2-devel-ubuntu24.04
+    steps:
+      - name: Install build tools
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y git cmake ninja-build gcc g++ ca-certificates
+      - uses: actions/checkout@v4
+      - name: Fetch cohear
+        run: ./scripts/fetch-cohear.sh
+      - name: Configure
+        run: cmake --preset linux-x64-cuda13
+      - name: Build
+        run: cmake --build --preset linux-x64-cuda13 --parallel
+      - name: Stage binaries
+        run: ./scripts/package-build.sh linux-x64-cuda13 dist/cohear-linux-x64-cuda13
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cohear-linux-x64-cuda13
+          path: dist/cohear-linux-x64-cuda13
+          if-no-files-found: error
+
+  cuda-windows-x64:
+    name: Windows x64 CUDA 13
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CUDA 13 toolkit
+        uses: Jimver/cuda-toolkit@v0.2.28
+        with:
+          cuda: "13.0.1"
+          method: network
+          sub-packages: '["nvcc", "cudart_dev"]'
+      - name: Fetch cohear
+        shell: pwsh
+        run: ./scripts/fetch-cohear.ps1
+      - name: Configure and build
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake --preset windows-x64-cuda13
+          cmake --build --preset windows-x64-cuda13 --parallel
+      - name: Stage binaries
+        shell: bash
+        run: ./scripts/package-build.sh windows-x64-cuda13 dist/cohear-windows-x64-cuda13
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cohear-windows-x64-cuda13
+          path: dist/cohear-windows-x64-cuda13
+          if-no-files-found: error
