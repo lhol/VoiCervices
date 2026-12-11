@@ -34,12 +34,13 @@ Wichtige Variablen:
 - `MAIL_USERNAME`, `MAIL_PASSWORD`: derselbe Account für Abruf und Versand
 - `MAIL_FROM`: muss beim Provider als erlaubte Absenderadresse gelten
 - `COHEAR_BINARY`: Pfad zum Binary
-- `COHEAR_MODEL_PATH`: Pfad zum Nano- oder 2B-Modell
+- `COHEAR_MODEL_PATH`: Pfad zum Nano- oder 2B-Modell (z. B. `B:\dev\Cohere-models\cohere-transcribe-2.0-nano`)
 - `COHEAR_LANGUAGE`: `de`, eine andere unterstützte Sprache oder `auto`
 - `COHEAR_CLEAN`: bereinigtes statt wörtlichem Transkript
 - `COHEAR_INT8`: INT8 aktivieren
 - `COHEAR_CUDA`: GPU verwenden
 - `COHEAR_THREADS`: CPU-Threads, `0` nutzt den cohear-Standard
+- `RUN_ONCE`: einen einzigen Poll ausführen und beenden (wichtig für Windows Scheduled Task)
 - `ONLY_UNREAD`: nur ungelesene Nachrichten untersuchen
 - `AUDIO_EXTENSIONS`: erlaubte Dateiendungen
 - `MAX_ATTACHMENT_MIB`: Größenlimit je Anhang
@@ -52,6 +53,47 @@ Das Passwort sollte im RZ nicht eingecheckt werden. Setze die `.env` auf Modus 6
 dotnet restore src/CohearMailTranscriber/CohearMailTranscriber.csproj
 dotnet run --project src/CohearMailTranscriber/CohearMailTranscriber.csproj
 ```
+
+Standardmäßig pollt der Dienst alle 20 Minuten (`POLL_SECONDS=1200`).
+
+## Windows lokal mit Task Scheduler (alle 20 Minuten)
+
+1. Konfiguration vorbereiten:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+2. In `.env` lokale Pfade setzen, z. B.:
+
+```text
+COHEAR_BINARY=B:\dev\VoiceServer\VoiceContainer\cohear-visual-studio\out\build\windows-x64-cpu\bin\cohear.exe
+COHEAR_MODEL_PATH=B:\dev\Cohere-models\cohere-transcribe-2.0-nano
+WORK_DIR=B:\dev\VoiceServer\CohearMailTranscriber\data\work
+STATE_FILE=B:\dev\VoiceServer\CohearMailTranscriber\data\state.json
+```
+
+3. Binary publishen:
+
+```powershell
+.\scripts\publish-windows-x64.ps1
+```
+
+4. Scheduled Task installieren:
+
+```powershell
+.\deploy\windows\install-scheduled-task.ps1 -EveryMinutes 20
+```
+
+Der Task ruft intern `scripts/run-transcriber.ps1` mit `RUN_ONCE=true` auf, damit jeder Lauf genau einen Poll ausführt.
+
+Task entfernen:
+
+```powershell
+.\deploy\windows\remove-scheduled-task.ps1
+```
+
+Autostart-Doku (An/Aus, Test, Intervall): [deploy/windows/AUTOSTART.md](./deploy/windows/AUTOSTART.md)
 
 ## Docker im RZ
 

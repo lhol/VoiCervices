@@ -17,6 +17,14 @@ Console.WriteLine($"Cohear Mail Transcriber gestartet. IMAP={cfg.ImapHost}:{cfg.
 using var shutdown = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; shutdown.Cancel(); };
 
+if (cfg.RunOnce)
+{
+    try { await ProcessMailboxAsync(cfg, state, shutdown.Token); }
+    catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
+    catch (Exception ex) { Console.Error.WriteLine($"[{DateTimeOffset.Now:u}] Fehler: {ex}"); }
+    return;
+}
+
 while (!shutdown.IsCancellationRequested)
 {
     try { await ProcessMailboxAsync(cfg, state, shutdown.Token); }
@@ -236,7 +244,7 @@ sealed record Settings(
     int PollSeconds, bool OnlyUnread, int MaxMessagesPerRun, long MaxAttachmentBytes,
     HashSet<string> AudioExtensions, string WorkDir, string StateFile, bool KeepWorkFiles,
     bool SendErrorReply, bool MarkSeenOnError, bool IncludeTiming, string ReplyIntro,
-    string ReplyFooter, string LoopHeader)
+    string ReplyFooter, string LoopHeader, bool RunOnce)
 {
     public static Settings FromEnvironment()
     {
@@ -252,10 +260,10 @@ sealed record Settings(
             Req("MAIL_USERNAME"), Req("MAIL_PASSWORD"), Get("MAIL_FROM", Req("MAIL_USERNAME")), Get("MAIL_FROM_NAME", "Audio-Transkription"),
             Get("COHEAR_BINARY", "cohear"), Req("COHEAR_MODEL_PATH"), Get("COHEAR_LANGUAGE", "de"), Bool("COHEAR_CLEAN", true), Bool("COHEAR_INT8", false), Bool("COHEAR_CUDA", false),
             Int("COHEAR_THREADS", 0), Bool("COHEAR_NO_DITHER", false), Bool("COHEAR_TIMING", true), Int("COHEAR_TIMEOUT_SECONDS", 1800),
-            Int("POLL_SECONDS", 30), Bool("ONLY_UNREAD", true), Int("MAX_MESSAGES_PER_RUN", 20), Int("MAX_ATTACHMENT_MIB", 100) * 1024L * 1024L,
+            Int("POLL_SECONDS", 1200), Bool("ONLY_UNREAD", true), Int("MAX_MESSAGES_PER_RUN", 20), Int("MAX_ATTACHMENT_MIB", 100) * 1024L * 1024L,
             Get("AUDIO_EXTENSIONS", ".wav,.mp3,.m4a,.flac,.ogg,.opus,.aac,.wma").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => x.StartsWith('.') ? x.ToLowerInvariant() : "." + x.ToLowerInvariant()).ToHashSet(),
             work, Path.GetFullPath(Get("STATE_FILE", "./data/state.json")), Bool("KEEP_WORK_FILES", false),
             Bool("SEND_ERROR_REPLY", true), Bool("MARK_SEEN_ON_ERROR", false), Bool("INCLUDE_TIMING", false), Get("REPLY_INTRO", "Hier sind die automatisch erzeugten Transkripte:"),
-            Get("REPLY_FOOTER", "Automatisch mit Cohere Transcribe 2 und cohear erstellt."), Get("LOOP_HEADER", "X-Cohear-Transcriber"));
+            Get("REPLY_FOOTER", "Automatisch mit Cohere Transcribe 2 und cohear erstellt."), Get("LOOP_HEADER", "X-Cohear-Transcriber"), Bool("RUN_ONCE", false));
     }
 }
