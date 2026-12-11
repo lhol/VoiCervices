@@ -1,6 +1,6 @@
 # cohear Visual Studio / CMake Buildprojekt
 
-Dieses Projekt bindet das Upstream-Projekt **5z3f/cohear** unverändert als Unterprojekt ein. Visual Studio 2022/2026 kann den Ordner direkt als CMake-Projekt öffnen. Es werden CPU-Builds sowie CUDA-13-Builds vorbereitet.
+Dieses Projekt bindet den Fork **lhol/cohear** als Unterprojekt ein und ist das einzige Build-Projekt für CMake/Visual Studio. Visual Studio 2022/2026 kann den Ordner direkt als CMake-Projekt öffnen. Es werden CPU-Builds sowie CUDA-13-Builds vorbereitet.
 
 ## Was bereits als Release verfügbar ist
 
@@ -10,8 +10,8 @@ Upstream stellt fertige CPU-Archive für Windows x64, Linux x64 und macOS ARM64 
 
 - Git
 - CMake 3.25 oder neuer
-- Ninja
 - Windows: Visual Studio mit C++ Desktop Workload
+- Linux: Ninja
 - Linux: GCC 13 oder kompatibler Compiler
 - CUDA-Build: CUDA Toolkit 13.x und ein kompatibler NVIDIA-Treiber
 - x86-64 CPU: AVX2 und FMA
@@ -31,7 +31,7 @@ Linux:
 ./scripts/fetch-cohear.sh
 ```
 
-Standardmäßig wird `v0.1.0` ausgecheckt. Eine andere Version kann als Parameter übergeben werden.
+Standardmäßig wird der Branch `master` des Forks `lhol/cohear` ausgecheckt. Ein anderer Ref und ein anderes Repository können als Parameter übergeben werden.
 
 ## Visual Studio
 
@@ -156,7 +156,7 @@ cohear_server --help
 
 ## Hinweis zur Reproduzierbarkeit
 
-Das Fetch-Skript ist auf Release `v0.1.0` festgelegt. Für reproduzierbare Produktionsbuilds sollte diese Version oder ein konkreter Commit beibehalten und erst bewusst aktualisiert werden.
+Für reproduzierbare Produktionsbuilds sollte beim Fetch ein fixer Ref (Tag oder Commit) verwendet werden, statt `master`.
 
 ## GitHub Actions
 

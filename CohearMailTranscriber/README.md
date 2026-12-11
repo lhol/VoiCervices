@@ -4,10 +4,11 @@ Kleiner .NET-8-Dienst für den Ablauf:
 
 1. E-Mails per IMAP abrufen.
 2. Audioanhänge sicher in ein Arbeitsverzeichnis schreiben.
-3. Jeden Anhang mit dem lokalen `cohear`-Binary transkribieren.
-4. Eine echte Antwortmail mit `In-Reply-To` und `References` erzeugen.
-5. Transkripte in den Nachrichtentext und die Original-Audiodateien erneut als Anhänge aufnehmen.
-6. Die Antwort über denselben Account per SMTP senden.
+3. Audioanhänge (`.wav`, `.mp3`, `.m4a`, `.flac`, `.ogg`, `.opus`, `.aac`, `.wma`) per `ffmpeg` auf WAV (16-bit mono, 16 kHz) normalisieren.
+4. Jeden normalisierten Anhang mit dem lokalen `cohear`-Binary transkribieren.
+5. Eine echte Antwortmail mit `In-Reply-To` und `References` erzeugen.
+6. Transkripte in den Nachrichtentext und die Original-Audiodateien erneut als Anhänge aufnehmen.
+7. Die Antwort über denselben Account per SMTP senden.
 
 ## Warum C#?
 
@@ -18,6 +19,7 @@ Das Projekt ist plattformübergreifend, lässt sich in Visual Studio öffnen und
 - .NET 8 Runtime oder Docker
 - ein abrufbares IMAP-/SMTP-Konto
 - `cohear` CPU- oder CUDA-Binary
+- `ffmpeg` Binary für Audio-Normalisierung
 - Cohere-Transcribe-Modell, zum Beispiel `models/cohere-transcribe-2.0-nano`
 - Für CUDA: NVIDIA-Treiber und ein mit CUDA gebautes cohear-Binary
 
@@ -33,17 +35,24 @@ Wichtige Variablen:
 - `IMAP_*`, `SMTP_*`: Server, Ports und TLS-Modus (`SslOnConnect`, `StartTls`, `Auto`)
 - `MAIL_USERNAME`, `MAIL_PASSWORD`: derselbe Account für Abruf und Versand
 - `MAIL_FROM`: muss beim Provider als erlaubte Absenderadresse gelten
-- `COHEAR_BINARY`: Pfad zum Binary
-- `COHEAR_MODEL_PATH`: Pfad zum Nano- oder 2B-Modell (z. B. `B:\dev\Cohere-models\cohere-transcribe-2.0-nano`)
+- `COHEAR_BINARY_WINDOWS`, `COHEAR_BINARY_LINUX`: OS-spezifische Binary-Pfade
+- `COHEAR_MODEL_PATH_WINDOWS`, `COHEAR_MODEL_PATH_LINUX`: OS-spezifische Modellpfade
+- `FFMPEG_BINARY_WINDOWS`, `FFMPEG_BINARY_LINUX`: OS-spezifische ffmpeg-Pfade
+- `WORK_DIR_WINDOWS`, `WORK_DIR_LINUX`: OS-spezifische Arbeitsverzeichnisse
+- `STATE_FILE_WINDOWS`, `STATE_FILE_LINUX`: OS-spezifische State-Dateien
 - `COHEAR_LANGUAGE`: `de`, eine andere unterstützte Sprache oder `auto`
 - `COHEAR_CLEAN`: bereinigtes statt wörtlichem Transkript
 - `COHEAR_INT8`: INT8 aktivieren
 - `COHEAR_CUDA`: GPU verwenden
 - `COHEAR_THREADS`: CPU-Threads, `0` nutzt den cohear-Standard
+- `NORMALIZE_SAMPLE_RATE`: Zielrate für ffmpeg-Normalisierung (Default `16000`)
+- `NORMALIZE_EXTENSIONS`: Dateiendungen, die vor cohear normalisiert werden (Default `.wav,.mp3,.m4a,.flac,.ogg,.opus,.aac,.wma`)
 - `RUN_ONCE`: einen einzigen Poll ausführen und beenden (wichtig für Windows Scheduled Task)
 - `ONLY_UNREAD`: nur ungelesene Nachrichten untersuchen
 - `AUDIO_EXTENSIONS`: erlaubte Dateiendungen
 - `MAX_ATTACHMENT_MIB`: Größenlimit je Anhang
+
+Das Programm erkennt automatisch, ob es auf Windows oder Linux läuft, und verwendet dann die passenden `*_WINDOWS` bzw. `*_LINUX` Werte.
 
 Das Passwort sollte im RZ nicht eingecheckt werden. Setze die `.env` auf Modus 600 oder erzeuge sie aus deinem bestehenden SOPS/OpenBao-Workflow.
 
@@ -64,13 +73,14 @@ Standardmäßig pollt der Dienst alle 20 Minuten (`POLL_SECONDS=1200`).
 Copy-Item .env.example .env
 ```
 
-2. In `.env` lokale Pfade setzen, z. B.:
+2. In `.env` lokale Windows-Pfade setzen, z. B.:
 
 ```text
-COHEAR_BINARY=B:\dev\VoiceServer\VoiceContainer\cohear-visual-studio\out\build\windows-x64-cpu\bin\cohear.exe
-COHEAR_MODEL_PATH=B:\dev\Cohere-models\cohere-transcribe-2.0-nano
-WORK_DIR=B:\dev\VoiceServer\CohearMailTranscriber\data\work
-STATE_FILE=B:\dev\VoiceServer\CohearMailTranscriber\data\state.json
+COHEAR_BINARY_WINDOWS=B:\dev\VoiceServer\VoiceContainer\cohear-visual-studio\out\build\windows-x64-cpu\bin\cohear.exe
+COHEAR_MODEL_PATH_WINDOWS=B:\dev\Cohere-models\cohere-transcribe-2.0-nano
+FFMPEG_BINARY_WINDOWS=B:\dev\VoiceServer\CohearMailTranscriber\tools\ffmpeg\win-x64\ffmpeg.exe
+WORK_DIR_WINDOWS=B:\dev\VoiceServer\CohearMailTranscriber\data\work
+STATE_FILE_WINDOWS=B:\dev\VoiceServer\CohearMailTranscriber\data\state.json
 ```
 
 3. Binary publishen:
@@ -94,6 +104,12 @@ Task entfernen:
 ```
 
 Autostart-Doku (An/Aus, Test, Intervall): [deploy/windows/AUTOSTART.md](./deploy/windows/AUTOSTART.md)
+
+Optional ffmpeg lokal ablegen:
+
+```powershell
+.\scripts\setup-ffmpeg-windows.ps1
+```
 
 ## Docker im RZ
 
@@ -134,6 +150,8 @@ sudo systemctl enable --now cohear-mail-transcriber
 journalctl -u cohear-mail-transcriber -f
 ```
 
+Linux-Playbook (Ubuntu 24.04): [deploy/linux/PLAYBOOK-ubuntu-24.04.md](./deploy/linux/PLAYBOOK-ubuntu-24.04.md)
+
 ## Antwort- und Zustandslogik
 
 - Empfänger ist zuerst `Reply-To`, sonst `From`.
@@ -143,15 +161,15 @@ journalctl -u cohear-mail-transcriber -f
 - Der Header `X-Cohear-Transcriber: true` verhindert Schleifen.
 - Nachrichten ohne passenden Audioanhang bleiben standardmäßig unberührt.
 
-## Unterstützte Audioformate
+## Audio-Normalisierung (ffmpeg)
 
-cohear selbst liest WAV. Andere Erweiterungen sind zunächst in der Liste enthalten, funktionieren aber nur, wenn das verwendete cohear-Binary sie tatsächlich unterstützt oder vorgeschaltet konvertiert wird. Für einen garantiert funktionierenden Grundbetrieb setze:
+Laut `5z3f/cohear` akzeptiert cohear WAV in mehreren Encodings (PCM 8/16/24/32 Bit sowie Float 32/64) und mischt/resampelt intern auf mono 16 kHz. Damit Anhänge aus E-Mails stabil funktionieren, normalisiert dieser Dienst alle aktivierten Formate (`AUDIO_EXTENSIONS`, default `.wav,.mp3,.m4a,.flac,.ogg,.opus,.aac,.wma`) vor der Transkription auf:
 
-```bash
-AUDIO_EXTENSIONS=.wav
-```
+- WAV (`pcm_s16le`)
+- mono (`-ac 1`)
+- 16 kHz (`-ar 16000`)
 
-Eine spätere Erweiterung kann FFmpeg verwenden, um MP3, M4A, OGG und Opus vor cohear nach WAV zu konvertieren.
+Damit entspricht das Eingangsformat stabil dem erwarteten WAV-Workflow.
 
 ## Sicherheitshinweise
 

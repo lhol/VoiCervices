@@ -3,16 +3,22 @@
   "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
   "configurePresets": [
     {
-      "name": "base",
+      "name": "base-linux",
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
-    { "name": "windows-x64-cpu", "inherits": "base", "architecture": { "value": "x64", "strategy": "external" } },
-    { "name": "windows-arm64-cpu", "inherits": "base", "architecture": { "value": "arm64", "strategy": "external" } },
-    { "name": "linux-x64-cpu", "inherits": "base" },
-    { "name": "linux-arm64-cpu", "inherits": "base" },
+    {
+      "name": "base-windows",
+      "hidden": true,
+      "generator": "Visual Studio 17 2022",
+      "binaryDir": "${sourceDir}/out/build/${presetName}"
+    },
+    { "name": "windows-x64-cpu", "inherits": "base-windows", "architecture": { "value": "x64", "strategy": "set" } },
+    { "name": "windows-arm64-cpu", "inherits": "base-windows", "architecture": { "value": "arm64", "strategy": "set" } },
+    { "name": "linux-x64-cpu", "inherits": "base-linux" },
+    { "name": "linux-arm64-cpu", "inherits": "base-linux" },
     {
       "name": "windows-x64-cuda13",
       "inherits": "windows-x64-cpu",
@@ -31,11 +37,11 @@
     }
   ],
   "buildPresets": [
-    { "name": "windows-x64-cpu", "configurePreset": "windows-x64-cpu" },
-    { "name": "windows-arm64-cpu", "configurePreset": "windows-arm64-cpu" },
+    { "name": "windows-x64-cpu", "configurePreset": "windows-x64-cpu", "configuration": "Release" },
+    { "name": "windows-arm64-cpu", "configurePreset": "windows-arm64-cpu", "configuration": "Release" },
     { "name": "linux-x64-cpu", "configurePreset": "linux-x64-cpu" },
     { "name": "linux-arm64-cpu", "configurePreset": "linux-arm64-cpu" },
-    { "name": "windows-x64-cuda13", "configurePreset": "windows-x64-cuda13" },
+    { "name": "windows-x64-cuda13", "configurePreset": "windows-x64-cuda13", "configuration": "Release" },
     { "name": "linux-x64-cuda13", "configurePreset": "linux-x64-cuda13" }
   ]
 }

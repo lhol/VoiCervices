@@ -13,6 +13,7 @@ Der Windows-Autostart wird über die geplante Aufgabe `CohearMailTranscriber` um
 
 - Projekt ist vorhanden
 - `.env` konfiguriert
+- In `.env` sind `COHEAR_BINARY_WINDOWS`, `COHEAR_MODEL_PATH_WINDOWS` und `FFMPEG_BINARY_WINDOWS` gesetzt
 - Publish-Artefakt vorhanden:
   - `publish/windows-x64/CohearMailTranscriber.dll`
 
