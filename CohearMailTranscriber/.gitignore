@@ -4,3 +4,5 @@ publish/
 tools/ffmpeg/
 bin/
 obj/
+*.security.env
+.env.security

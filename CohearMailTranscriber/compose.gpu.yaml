@@ -1,0 +1,3 @@
+services:
+  cohear-mail:
+    gpus: all

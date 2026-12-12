@@ -13,7 +13,7 @@ if (!(Test-Path $runner)) { throw "Runner nicht gefunden: $runner" }
 if ($EveryMinutes -lt 1) { throw "EveryMinutes muss >= 1 sein." }
 
 $quotedRunner = '"' + $runner + '"'
-$args = "-NoProfile -ExecutionPolicy Bypass -File $quotedRunner -EnvFile `"$EnvFile`" -PublishDir `"$PublishDir`" -RunOnce `$true"
+$args = "-NoProfile -ExecutionPolicy Bypass -File $quotedRunner -EnvFile `"$EnvFile`" -PublishDir `"$PublishDir`" -Mode once"
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $args -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger `
     -Once `

@@ -6,7 +6,7 @@ Der Windows-Autostart wird über die geplante Aufgabe `CohearMailTranscriber` um
 
 - Die Aufgabe startet alle 20 Minuten `powershell.exe`.
 - Diese ruft `scripts/run-transcriber.ps1` auf.
-- Das Runner-Skript lädt `.env` und setzt `RUN_ONCE=true`.
+- Das Runner-Skript lädt `.env` und verwendet `-Mode once`.
 - Dadurch führt der Dienst pro Task-Ausführung genau einen Poll-Zyklus aus.
 
 ## Voraussetzungen

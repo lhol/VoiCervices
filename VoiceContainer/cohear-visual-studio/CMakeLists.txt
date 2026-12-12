@@ -6,4 +6,8 @@ if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cohear/CMakeLists.txt")
 endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+# cohear is eingebunden als Unterprojekt; CLI/Server sind sonst standardmäßig AUS.
+set(COHEAR_BUILD_CLI ON CACHE BOOL "Build cohear CLI" FORCE)
+set(COHEAR_BUILD_SERVER ON CACHE BOOL "Build cohear server" FORCE)
 add_subdirectory(third_party/cohear)

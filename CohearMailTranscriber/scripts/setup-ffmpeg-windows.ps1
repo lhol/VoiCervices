@@ -2,8 +2,21 @@ param([string]$TargetDir = "tools\\ffmpeg\\win-x64")
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
-$dest = Join-Path $root $TargetDir
+$dest = if ([IO.Path]::IsPathRooted($TargetDir)) { $TargetDir } else { Join-Path $root $TargetDir }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
+if (Test-Path (Join-Path $dest "ffmpeg.exe")) {
+    & (Join-Path $dest "ffmpeg.exe") -version | Select-Object -First 1
+    Write-Host "ffmpeg bereits installiert: $(Join-Path $dest 'ffmpeg.exe')"
+    return
+}
+
+$systemFfmpeg = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
+if ($systemFfmpeg) {
+    Copy-Item $systemFfmpeg.Source (Join-Path $dest "ffmpeg.exe") -Force
+    & (Join-Path $dest "ffmpeg.exe") -version | Select-Object -First 1
+    Write-Host "ffmpeg aus dem System übernommen: $(Join-Path $dest 'ffmpeg.exe')"
+    return
+}
 
 $zip = Join-Path $env:TEMP "ffmpeg-latest-win64.zip"
 $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full.zip"

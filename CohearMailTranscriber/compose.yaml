@@ -2,13 +2,16 @@ services:
   cohear-mail:
     build: .
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - ${COHEAR_HOST_MAIN_ENV:-.env}
+    command: ["--mode", "daemon"]
     volumes:
       - ./data:/var/lib/cohear-mail
       - ${COHEAR_HOST_BINARY:-/opt/cohear/cohear}:/opt/cohear/cohear:ro
       - ${COHEAR_HOST_MODELS:-/opt/cohear/models}:/opt/cohear/models:ro
-    # GPU aktivieren, wenn COHEAR_CUDA=true ist:
-    # gpus: all
+      - ${COHEAR_HOST_FFMPEG:-/usr/bin/ffmpeg}:/usr/bin/ffmpeg:ro
+      - ${COHEAR_HOST_SECURITY_KEY:-/dev/null}:/run/secrets/cohear-mail-key.pem:ro
+      - ${COHEAR_HOST_SECURITY_ENV:-/dev/null}:/run/secrets/cohear-mail-security.env:ro
     security_opt:
       - no-new-privileges:true
     cap_drop:

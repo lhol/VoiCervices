@@ -47,7 +47,7 @@ Wichtige Variablen:
 - `COHEAR_THREADS`: CPU-Threads, `0` nutzt den cohear-Standard
 - `NORMALIZE_SAMPLE_RATE`: Zielrate für ffmpeg-Normalisierung (Default `16000`)
 - `NORMALIZE_EXTENSIONS`: Dateiendungen, die vor cohear normalisiert werden (Default `.wav,.mp3,.m4a,.flac,.ogg,.opus,.aac,.wma`)
-- `RUN_ONCE`: einen einzigen Poll ausführen und beenden (wichtig für Windows Scheduled Task)
+- Laufmodus wird als Kommandozeilenargument gesteuert: `--mode daemon` (Default) oder `--mode once`
 - `ONLY_UNREAD`: nur ungelesene Nachrichten untersuchen
 - `AUDIO_EXTENSIONS`: erlaubte Dateiendungen
 - `MAX_ATTACHMENT_MIB`: Größenlimit je Anhang
@@ -95,7 +95,7 @@ STATE_FILE_WINDOWS=B:\dev\VoiceServer\CohearMailTranscriber\data\state.json
 .\deploy\windows\install-scheduled-task.ps1 -EveryMinutes 20
 ```
 
-Der Task ruft intern `scripts/run-transcriber.ps1` mit `RUN_ONCE=true` auf, damit jeder Lauf genau einen Poll ausführt.
+Der Task ruft intern `scripts/run-transcriber.ps1` mit `-Mode once` auf, damit jeder Lauf genau einen Poll ausführt.
 
 Task entfernen:
 
@@ -130,10 +130,19 @@ docker compose logs -f cohear-mail
 
 Für GPU:
 
-1. In `compose.yaml` `gpus: all` aktivieren.
-2. `COHEAR_CUDA=true` setzen.
-3. Ein CUDA-Binary nach `/opt/cohear/cohear` mounten.
-4. Mit `docker compose up -d --build` neu starten.
+1. `COHEAR_CUDA=true` setzen.
+2. Ein CUDA-Binary nach `/opt/cohear/cohear` mounten.
+3. Mit `docker compose -f compose.yaml -f compose.gpu.yaml up -d --build` neu starten.
+
+Die Installer-Skripte `RunDocker.ps1` und `RunDocker.sh` lesen `COHEAR_CUDA` aus der ENV und wählen automatisch:
+
+- CPU: `compose.yaml`
+- GPU: `compose.yaml + compose.gpu.yaml`
+
+Zusätzlich wird ein Docker-Log-Stream im Work-Verzeichnis geschrieben:
+
+- Windows: `%LOCALAPPDATA%\CohearMailTransfer\work\cohear-mail-docker.log`
+- Linux: `~/.config/CohearMailTransfer/work/cohear-mail-docker.log`
 
 ## Systemd-Betrieb ohne Docker
 
@@ -152,11 +161,18 @@ journalctl -u cohear-mail-transcriber -f
 
 Linux-Playbook (Ubuntu 24.04): [deploy/linux/PLAYBOOK-ubuntu-24.04.md](./deploy/linux/PLAYBOOK-ubuntu-24.04.md)
 
+## Protokollierung
+
+Alle Konsolen- und Fehlerausgaben werden zusätzlich timestampiert in `cohear-mail.log` unter `WORK_DIR_WINDOWS` beziehungsweise `WORK_DIR_LINUX` geschrieben.
+Unter Windows ist die Datei damit beispielsweise unter `%LOCALAPPDATA%\CohearMailTransfer\work\cohear-mail.log` verfügbar.
+Die Standardausgabe des Dienstes bleibt unverändert.
+
 ## Antwort- und Zustandslogik
 
 - Empfänger ist zuerst `Reply-To`, sonst `From`.
 - Die Antwort erhält `In-Reply-To` und `References`.
-- Nach erfolgreichem Versand setzt der Dienst `Answered` und `Seen`.
+- Nach erfolgreichem Versand setzt `ORIGINAL_MAIL_ACTION=read` die Originalmail auf `Answered` und `Seen`.
+- Mit `ORIGINAL_MAIL_ACTION=delete` wird die Originalmail erst nach erfolgreichem SMTP-Versand gelöscht und expungiert.
 - `data/state.json` speichert `UIDVALIDITY:UID`, um doppelte Antworten nach Neustarts zu vermeiden.
 - Der Header `X-Cohear-Transcriber: true` verhindert Schleifen.
 - Nachrichten ohne passenden Audioanhang bleiben standardmäßig unberührt.
@@ -178,6 +194,118 @@ Damit entspricht das Eingangsformat stabil dem erwarteten WAV-Workflow.
 - Der Container läuft ohne Root, ohne Linux-Capabilities und mit read-only Modell-/Binary-Mounts.
 - Beginne mit einem eigenen Funktionspostfach und `MAX_MESSAGES_PER_RUN=1`.
 - Prüfe beim Provider, ob SMTP-Absender, Benutzername und `MAIL_FROM` identisch sein müssen.
+
+## Laufmodus und Zeitsteuerung
+
+- `--mode once`: genau einen Poll ausführen und beenden.
+- `--mode daemon`: dauerhaft laufen und alle `POLL_MINUTES` (Default `23`) prüfen. Dies ist der Default.
+- `SCHEDULE_DAYS=Mon-Fri,Sat`, `SCHEDULE_WEEKDAY_START=05:00`, `SCHEDULE_WEEKDAY_END=22:00`,
+  `SCHEDULE_SATURDAY_START=05:00` und `SCHEDULE_SATURDAY_END=17:00` begrenzen Dauerläufe auf das konfigurierte Zeitfenster.
+
+## Sicherheits-ENV und RSA-Entschlüsselung
+
+Secrets werden optional in einer gesonderten, klar als sicherheitskritisch benannten Datei gehalten:
+
+```bash
+COHEAR_SECURITY_ENV_FILE=/home/user/.config/CohearMailTransfer/CohearMailTransfer.security.env
+COHEAR_SECURITY_PRIVATE_KEY_PATH=/home/user/.config/CohearMailTransfer/private-key.pem
+```
+
+Die Datei darf Einträge wie `MAIL_PASSWORD=RSA4096:<Base64-Chiffretext>` enthalten. Der Dienst entschlüsselt sie mit RSA-OAEP/SHA-256.
+Ist `COHEAR_SECURITY_PRIVATE_KEY_PATH` leer, werden die Werte in `COHEAR_SECURITY_ENV_FILE` unverändert gelesen.
+Der Installer legt zusätzlich den Public Key (`private-key-public.pem`) im Installordner ab.
+
+Secrets können später ohne Neuinstallation über Hilfsskripte rotiert werden:
+
+```bash
+~/.config/CohearMailTransfer/rotate-secrets.sh
+```
+
+```powershell
+%LOCALAPPDATA%\CohearMailTransfer\rotate-secrets.ps1
+```
+
+## .NET-8-Runtime
+
+- Der Windows-Installer prüft `Microsoft.NETCore.App 8.x` und installiert die .NET-8-Runtime über winget oder den offiziellen dotnet-Installer.
+- Der Linux-Installer prüft die vorhandene dotnet-Installation und installiert bei Bedarf die .NET-8-Runtime unter `~/.dotnet`.
+- Für Docker enthält das Container-Image bereits `mcr.microsoft.com/dotnet/runtime:8.0`; Docker-Betrieb benötigt keine separate Host-.NET-Runtime.
+- Die Update-Skripte unterstützen `dotnet` als getrennte Komponente.
+
+## Cohear, ffmpeg, CUDA/NVVM und Modelle
+
+- Das Cohear-Projekt [cohear-visual-studio](/b/dev/VoiceServer/VoiceContainer/cohear-visual-studio) enthält wiederverwendbare Build-Skripte für CPU und CUDA.
+- Die Installer prüfen bzw. bauen Cohear für die Zielarchitektur und legen `cohear` beziehungsweise `cohear.exe` in den Run-Ordner der Installation.
+- ffmpeg wird zuerst lokal/systemweit gesucht, danach in den Run-Ordner heruntergeladen.
+- Fehlende Modelle werden mit dem Hugging-Face-CLI in den exakt von Cohear verwendeten Modellordner geladen.
+- Installer suchen bekannte lokale Ordner und den Hugging-Face-Cache. Bei Fund wird link/copy abgefragt.
+- Wenn keine Daten gefunden werden, fragen die Installer nach einem optionalen zentralen Modellordner und verlinken den lokalen Modellordner darauf.
+- Das generierte `update-dependencies`-Script aktualisiert wahlweise Cohear, ffmpeg, CUDA/NVVM oder das Modell:
+
+```bash
+~/.config/CohearMailTransfer/update-dependencies.sh all
+~/.config/CohearMailTransfer/update-dependencies.sh cohear cpu
+~/.config/CohearMailTransfer/update-dependencies.sh ffmpeg
+~/.config/CohearMailTransfer/update-dependencies.sh nvvm
+~/.config/CohearMailTransfer/update-dependencies.sh model nano
+```
+
+Auf Windows:
+
+```powershell
+.\update-dependencies.ps1 -Component all
+.\update-dependencies.ps1 -Component cohear -CohearVariant cpu
+.\update-dependencies.ps1 -Component ffmpeg
+.\update-dependencies.ps1 -Component nvvm
+.\update-dependencies.ps1 -Component model -Model nano
+.\update-dependencies.ps1 -Component nssm
+```
+
+Der Updater `nssm` prüft/installiert NSSM aus dem Installationsordner oder aktualisiert die lokale Kopie über den NSSM-Download.
+
+## Linux-Installer
+
+```bash
+chmod +x deploy/linux/install-cohear-mail-transcriber.sh
+./deploy/linux/install-cohear-mail-transcriber.sh
+```
+
+Der Installer fragt Secrets, Pfade, Intervall und Zeitfenster ab. Er erzeugt einen RSA-4096-Schlüssel, verschlüsselt `MAIL_PASSWORD`,
+legt die minimal berechtigten ENV-Dateien unter `~/.config/CohearMailTransfer` ab und kann Docker, systemd oder Cron installieren.
+Die erzeugten Skripte starten bzw. verwalten die gewählte Konfiguration.
+
+## Windows-Installer
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\windows\install-cohear-mail-transcriber.ps1
+```
+
+Der Installer legt Dateien standardmäßig unter `%LOCALAPPDATA%\CohearMailTransfer` ab und unterstützt Windows Scheduled Task,
+Windows Service über NSSM und einen Windows-Autostarteintrag. Anschließend werden die genannten `Run.ps1`-, `Stop.ps1`- und Verwaltungs-Skripte erzeugt.
+Beim Windows-Service kann `current` (Standard, angemeldeter Benutzer), `local-system` oder `custom` gewählt werden.
+Bei `current` beziehungsweise `custom` wird das Passwort einmalig abgefragt und nicht in einem Skript gespeichert.
+
+Im Windows-Installationsordner werden immer zusätzlich erzeugt:
+
+- `Run.ps1`, `Stop.ps1`: direkter Daemon-Lauf bzw. Stoppen aktiver Daemon-Varianten
+- `RunOneTime.ps1`: genau einen Poll im Once-Modus
+- `InstallService.ps1`, `RemoveService.ps1`: NSSM-Windows-Service
+- `InstallTask.ps1`, `RemoveTask.ps1`: Scheduled Task im Daemon-Modus
+- `InstallTasksTimed.ps1`, `RemoveTasksTimed.ps1`: zeitgesteuerte Scheduled Tasks im Once-Modus
+- `RunDocker.ps1`, `RemoveDocker.ps1`: Docker starten/entfernen
+- `PreparePortable.ps1`: nach Entpacken auf neuem Rechner Pfade/Secrets/Runtime prüfen und nachführen
+- `rotate-secrets.ps1`: Secret-Rotation
+- `update-dependencies.ps1`: Komponenten-Updates einschließlich `nssm`
+
+Für Linux werden erzeugt:
+
+- `Run.sh`, `Stop.sh`, `RunOneTime.sh`
+- `InstallSystemD.sh`, `RemoveSystemD.sh`
+- `RunDocker.sh`, `RemoveDocker.sh`
+- `CreateBatchJobs.sh`, `DeleteBatchJobs.sh`
+- `PreparePortable.sh`
+
+Für systemd fragt der Linux-Installer ebenfalls einen Benutzer ab (Standard: aktueller Benutzer); dieser wird als `User=` in der Unit gesetzt.
 
 ## Funktionstest
 
