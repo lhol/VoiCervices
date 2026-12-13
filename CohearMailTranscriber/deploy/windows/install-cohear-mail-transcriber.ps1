@@ -362,7 +362,8 @@ function Test-DotNet8Runtime {
 
 `$winget = Get-Command winget -ErrorAction SilentlyContinue
 foreach (`$dep in `$deps) {
-    Write-Host ("Abhängigkeit {0}: {1}" -f `$dep.Name, ($(if (`$dep.Present) { "OK" } else { "FEHLT" })))
+    `$depStatus = if (`$dep.Present) { "OK" } else { "FEHLT" }
+    Write-Host ("Abhängigkeit {0}: {1}" -f `$dep.Name, `$depStatus)
     if (-not `$dep.Present) {
         `$installNow = `$InstallMissing
         if (-not `$installNow) {
