@@ -246,7 +246,7 @@ if [[ "\$component" == "all" || "\$component" == "dotnet" ]]; then
   bash /tmp/dotnet-install.sh --channel 8.0 --runtime dotnet --install-dir "\$HOME/.dotnet"
   rm -f /tmp/dotnet-install.sh
 fi
-if [[ "\$component" == "cohear" || "\$component" == "model" || "\$component" == "nvvm" ]]; then
+if [[ "\$component" == "all" || "\$component" == "cohear" || "\$component" == "model" || "\$component" == "nvvm" ]]; then
   if [[ -n "\$repo_base" && -x "\$repo_base/scripts/update-dependencies.sh" ]]; then
     "\$repo_base/scripts/update-dependencies.sh" "\$component" "\${2:-nano}" "\${3:-cpu}" "\$SCRIPT_DIR"
   else
@@ -266,8 +266,16 @@ MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
 set -a
 source "\$MAIN_ENV"
 set +a
-SECURITY_ENV_LOCAL="\${COHEAR_SECURITY_ENV_FILE:-\$SCRIPT_DIR/CohearMailTransfer.security.env}"
-PRIVATE_KEY_LOCAL="\${COHEAR_SECURITY_PRIVATE_KEY_PATH:-\$SCRIPT_DIR/private-key.pem}"
+BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
+resolve_path() {
+  local p="\$1"
+  if [[ -z "\$p" ]]; then return 0; fi
+  if [[ "\$p" = /* ]]; then printf '%s' "\$p"; else printf '%s' "\$BASE_DIR/\$p"; fi
+}
+SECURITY_ENV_LOCAL_RAW="\${COHEAR_SECURITY_ENV_FILE:-\$SCRIPT_DIR/CohearMailTransfer.security.env}"
+PRIVATE_KEY_LOCAL_RAW="\${COHEAR_SECURITY_PRIVATE_KEY_PATH:-\$SCRIPT_DIR/private-key.pem}"
+SECURITY_ENV_LOCAL="\$(resolve_path "\$SECURITY_ENV_LOCAL_RAW")"
+PRIVATE_KEY_LOCAL="\$(resolve_path "\$PRIVATE_KEY_LOCAL_RAW")"
 PUBLIC_KEY_LOCAL="\$SCRIPT_DIR/private-key-public.pem"
 exec "\$SCRIPT_DIR/rotate-secrets-core.sh" "\$SCRIPT_DIR" "\$SECURITY_ENV_LOCAL" "\$PRIVATE_KEY_LOCAL" "\$PUBLIC_KEY_LOCAL"
 EOF

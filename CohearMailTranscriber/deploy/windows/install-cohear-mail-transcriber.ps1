@@ -303,7 +303,7 @@ if (`$Component -in @("all","nssm")) {
         Write-Warning "winget nicht verfügbar. Bitte NSSM manuell installieren."
     }
 }
-if (`$Component -in @("cohear","model","nvvm")) {
+if (`$Component -in @("all","cohear","model","nvvm")) {
     if (-not [string]::IsNullOrWhiteSpace(`$repoBase) -and (Test-Path (Join-Path `$repoBase "scripts\update-dependencies.ps1"))) {
         & (Join-Path `$repoBase "scripts\update-dependencies.ps1") -Component `$Component -SettingsDir `$settingsDir
     } else {
@@ -314,8 +314,31 @@ if (`$Component -in @("cohear","model","nvvm")) {
 Copy-Item (Join-Path $root "scripts\rotate-secrets.ps1") (Join-Path $settingsDir "rotate-secrets-core.ps1") -Force
 @"
 param([switch]`$RotateKey)
+function Import-CohearEnv([string]`$Path) {
+    foreach (`$line in Get-Content `$Path) {
+        `$line = `$line.Trim()
+        if (`$line -and -not `$line.StartsWith("#") -and `$line.Contains("=")) {
+            `$index = `$line.IndexOf("=")
+            [Environment]::SetEnvironmentVariable(`$line.Substring(0, `$index), `$line.Substring(`$index + 1), "Process")
+        }
+    }
+}
+function Resolve-CohearPath([string]`$Path, [string]`$BaseDir) {
+    if ([string]::IsNullOrWhiteSpace(`$Path)) { return `$Path }
+    if ([IO.Path]::IsPathRooted(`$Path)) { return `$Path }
+    return [IO.Path]::GetFullPath((Join-Path `$BaseDir `$Path))
+}
+`$mainEnv = Join-Path `$PSScriptRoot "CohearMailTranscriber.env"
+Import-CohearEnv `$mainEnv
+`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
+if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$PSScriptRoot }
+`$securityEnvPath = Resolve-CohearPath ([Environment]::GetEnvironmentVariable("COHEAR_SECURITY_ENV_FILE", "Process")) `$baseDir
+if ([string]::IsNullOrWhiteSpace(`$securityEnvPath)) { `$securityEnvPath = Join-Path `$PSScriptRoot "CohearMailTransfer.security.env" }
+`$privateKeyPath = Resolve-CohearPath ([Environment]::GetEnvironmentVariable("COHEAR_SECURITY_PRIVATE_KEY_PATH", "Process")) `$baseDir
+if ([string]::IsNullOrWhiteSpace(`$privateKeyPath)) { `$privateKeyPath = Join-Path `$PSScriptRoot "private-key.pem" }
+`$publicKeyPath = Join-Path `$PSScriptRoot "private-key-public.pem"
 `$coreScript = Join-Path `$PSScriptRoot "rotate-secrets-core.ps1"
-& `$coreScript -SecurityEnvPath "$securityEnv" -PrivateKeyPath "$privateKey" -PublicKeyPath "$publicKey" -RotateKey:`$RotateKey
+& `$coreScript -SecurityEnvPath `$securityEnvPath -PrivateKeyPath `$privateKeyPath -PublicKeyPath `$publicKeyPath -RotateKey:`$RotateKey
 "@ | Set-Content -Encoding utf8 -Path (Join-Path $settingsDir "rotate-secrets.ps1")
 @"
 param([switch]`$InstallMissing)
@@ -429,12 +452,22 @@ Write-Host "Security ENV: `$securityEnvLocal"
 New-Item -ItemType Directory -Force -Path (Join-Path $settingsDir "run\app") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $settingsDir "src") | Out-Null
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $settingsDir "run\app\windows-x64")
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $settingsDir "run\app\linux-x64")
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $settingsDir "src\CohearMailTranscriber")
 Copy-Item (Join-Path $root "compose.yaml") (Join-Path $settingsDir "compose.yaml") -Force
 Copy-Item (Join-Path $root "compose.gpu.yaml") (Join-Path $settingsDir "compose.gpu.yaml") -Force
 Copy-Item (Join-Path $root "Dockerfile") (Join-Path $settingsDir "Dockerfile") -Force
 Copy-Item (Join-Path $root "src\CohearMailTranscriber") (Join-Path $settingsDir "src\CohearMailTranscriber") -Recurse -Force
 Copy-Item (Join-Path $root "publish\windows-x64") (Join-Path $settingsDir "run\app\windows-x64") -Recurse -Force
+if (Test-Path (Join-Path $root "publish\linux-x64\CohearMailTranscriber.dll")) {
+    Copy-Item (Join-Path $root "publish\linux-x64") (Join-Path $settingsDir "run\app\linux-x64") -Recurse -Force
+} else {
+    $linuxAppDir = Join-Path $settingsDir "run\app\linux-x64"
+    New-Item -ItemType Directory -Force -Path $linuxAppDir | Out-Null
+    $project = Join-Path $root "src\CohearMailTranscriber\CohearMailTranscriber.csproj"
+    & dotnet publish $project -c Release -r linux-x64 --self-contained false -o $linuxAppDir
+    if ($LASTEXITCODE -ne 0) { throw "Linux-x64 Publish für Portable-Install fehlgeschlagen." }
+}
 
 $runScript = Join-Path $settingsDir "Run.ps1"
 $runOnceScript = Join-Path $settingsDir "RunOneTime.ps1"
