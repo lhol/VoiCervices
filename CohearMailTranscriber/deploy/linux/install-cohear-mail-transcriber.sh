@@ -186,7 +186,8 @@ EOF
 chmod 600 "$SECURITY_ENV"
 
 cat > "$MAIN_ENV" <<EOF
-BASEDIR=$ROOT
+BASEDIR=$SETTINGS_DIR
+REPO_BASEDIR=$ROOT
 COHEAR_SECURITY_PRIVATE_KEY_PATH=$PRIVATE_KEY
 COHEAR_SECURITY_ENV_FILE=$SECURITY_ENV
 IMAP_HOST=$IMAP_HOST
@@ -221,6 +222,8 @@ if [[ -z "$MODEL_SOURCE" ]]; then
 else
   echo "Lokaler Modellordner verwendet vorhandene Daten: $COHEAR_MODEL_PATH"
 fi
+cp "$ROOT/scripts/setup-ffmpeg-linux.sh" "$SETTINGS_DIR/setup-ffmpeg-linux.sh"
+chmod 0755 "$SETTINGS_DIR/setup-ffmpeg-linux.sh"
 cat > "$SETTINGS_DIR/update-dependencies.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -232,7 +235,25 @@ if [[ -f "\$MAIN_ENV" ]]; then
   set +a
 fi
 BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
-exec "\$BASE_DIR/scripts/update-dependencies.sh" "\$@"
+component="\${1:-all}"
+repo_base="\${REPO_BASEDIR:-}"
+case "\$component" in all|cohear|ffmpeg|nvvm|dotnet|model) ;; *) echo "Usage: \$0 all|cohear|ffmpeg|nvvm|dotnet|model" >&2; exit 2 ;; esac
+if [[ "\$component" == "all" || "\$component" == "ffmpeg" ]]; then
+  "\$SCRIPT_DIR/setup-ffmpeg-linux.sh" "\$SCRIPT_DIR/run/ffmpeg"
+fi
+if [[ "\$component" == "all" || "\$component" == "dotnet" ]]; then
+  curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+  bash /tmp/dotnet-install.sh --channel 8.0 --runtime dotnet --install-dir "\$HOME/.dotnet"
+  rm -f /tmp/dotnet-install.sh
+fi
+if [[ "\$component" == "cohear" || "\$component" == "model" || "\$component" == "nvvm" ]]; then
+  if [[ -n "\$repo_base" && -x "\$repo_base/scripts/update-dependencies.sh" ]]; then
+    "\$repo_base/scripts/update-dependencies.sh" "\$component" "\${2:-nano}" "\${3:-cpu}" "\$SCRIPT_DIR"
+  else
+    echo "Komponente '\$component' benötigt die Build-Sourcen (REPO_BASEDIR)." >&2
+    exit 3
+  fi
+fi
 EOF
 chmod 0755 "$SETTINGS_DIR/update-dependencies.sh"
 cp "$ROOT/scripts/rotate-secrets.sh" "$SETTINGS_DIR/rotate-secrets-core.sh"
@@ -370,6 +391,13 @@ EOF
 chmod 0755 "$SETTINGS_DIR/PreparePortable.sh"
 
 "$ROOT/scripts/publish-linux-x64.sh"
+mkdir -p "$SETTINGS_DIR/run/app" "$SETTINGS_DIR/src"
+rm -rf "$SETTINGS_DIR/run/app/linux-x64" "$SETTINGS_DIR/src/CohearMailTranscriber"
+cp -f "$ROOT/compose.yaml" "$SETTINGS_DIR/compose.yaml"
+cp -f "$ROOT/compose.gpu.yaml" "$SETTINGS_DIR/compose.gpu.yaml"
+cp -f "$ROOT/Dockerfile" "$SETTINGS_DIR/Dockerfile"
+cp -a "$ROOT/src/CohearMailTranscriber" "$SETTINGS_DIR/src/CohearMailTranscriber"
+cp -a "$ROOT/publish/linux-x64" "$SETTINGS_DIR/run/app/linux-x64"
 
 RUN_SCRIPT="$SETTINGS_DIR/Run.sh"
 STOP_SCRIPT="$SETTINGS_DIR/Stop.sh"
@@ -389,7 +417,7 @@ WORK_LOCAL="\${WORK_DIR_LINUX:-\$SCRIPT_DIR/work}"
 DOTNET_LOCAL="\$(command -v dotnet 2>/dev/null || true)"
 if [[ -z "\$DOTNET_LOCAL" && -x "\$HOME/.dotnet/dotnet" ]]; then DOTNET_LOCAL="\$HOME/.dotnet/dotnet"; fi
 mkdir -p "\$WORK_LOCAL"
-nohup "\$DOTNET_LOCAL" "\$BASE_DIR/publish/linux-x64/CohearMailTranscriber.dll" --mode daemon >>"\$WORK_LOCAL/cohear-mail.log" 2>&1 &
+nohup "\$DOTNET_LOCAL" "\$SCRIPT_DIR/run/app/linux-x64/CohearMailTranscriber.dll" --mode daemon >>"\$WORK_LOCAL/cohear-mail.log" 2>&1 &
 echo \$! > "\$SCRIPT_DIR/cohear-mail.pid"
 EOF
 
@@ -432,7 +460,7 @@ set +a
 BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
 DOTNET_LOCAL="\$(command -v dotnet 2>/dev/null || true)"
 if [[ -z "\$DOTNET_LOCAL" && -x "\$HOME/.dotnet/dotnet" ]]; then DOTNET_LOCAL="\$HOME/.dotnet/dotnet"; fi
-"\$DOTNET_LOCAL" "\$BASE_DIR/publish/linux-x64/CohearMailTranscriber.dll" --mode once
+"\$DOTNET_LOCAL" "\$SCRIPT_DIR/run/app/linux-x64/CohearMailTranscriber.dll" --mode once
 EOF
 
 cat > "$SETTINGS_DIR/RunDocker.sh" <<EOF
@@ -522,7 +550,7 @@ User=$SERVICE_USER
 WorkingDirectory=\$BASE_DIR
 EnvironmentFile=\$MAIN_ENV
 EnvironmentFile=\$SECURITY_ENV
-ExecStart=\$DOTNET_LOCAL \$BASE_DIR/publish/linux-x64/CohearMailTranscriber.dll --mode daemon
+ExecStart=\$DOTNET_LOCAL \$SCRIPT_DIR/run/app/linux-x64/CohearMailTranscriber.dll --mode daemon
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=true

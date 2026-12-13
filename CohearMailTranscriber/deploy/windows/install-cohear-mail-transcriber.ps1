@@ -231,7 +231,8 @@ $encryptedPassword = "RSA4096:" + [Convert]::ToBase64String($cipher)
 ) | Set-Content -Encoding ascii -Path $securityEnv
 
 @(
-    "BASEDIR=$root",
+    "BASEDIR=$settingsDir",
+    "REPO_BASEDIR=$root",
     "COHEAR_SECURITY_PRIVATE_KEY_PATH=$privateKey",
     "COHEAR_SECURITY_ENV_FILE=$securityEnv",
     "IMAP_HOST=$imapHost",
@@ -266,8 +267,11 @@ if (-not $modelSource) {
 } else {
     Write-Host "Lokaler Modellordner verwendet vorhandene Daten: $modelPath"
 }
+Copy-Item (Join-Path $root "scripts\setup-ffmpeg-windows.ps1") (Join-Path $settingsDir "setup-ffmpeg-windows.ps1") -Force
 @"
-param([Parameter(ValueFromRemainingArguments = `$true)][object[]]`$Arguments)
+param(
+    [ValidateSet("all","cohear","ffmpeg","nvvm","nssm","dotnet","model")][string]`$Component = "all"
+)
 function Import-CohearEnv([string]`$Path) {
     foreach (`$line in Get-Content `$Path) {
         `$line = `$line.Trim()
@@ -279,9 +283,33 @@ function Import-CohearEnv([string]`$Path) {
 }
 `$mainEnv = Join-Path `$PSScriptRoot "CohearMailTranscriber.env"
 Import-CohearEnv `$mainEnv
-`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
-if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$PSScriptRoot }
-& (Join-Path `$baseDir "scripts\update-dependencies.ps1") @Arguments
+`$settingsDir = `$PSScriptRoot
+`$repoBase = [Environment]::GetEnvironmentVariable("REPO_BASEDIR", "Process")
+
+if (`$Component -in @("all","ffmpeg")) {
+    & (Join-Path `$settingsDir "setup-ffmpeg-windows.ps1") -TargetDir (Join-Path `$settingsDir "run\ffmpeg")
+}
+if (`$Component -in @("all","dotnet")) {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        winget install --id Microsoft.DotNet.Runtime.8 --exact --accept-package-agreements --accept-source-agreements
+    } else {
+        Write-Warning "winget nicht verfügbar. Bitte .NET Runtime 8 manuell installieren."
+    }
+}
+if (`$Component -in @("all","nssm")) {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        winget install --id NSSM.NSSM --exact --accept-package-agreements --accept-source-agreements
+    } else {
+        Write-Warning "winget nicht verfügbar. Bitte NSSM manuell installieren."
+    }
+}
+if (`$Component -in @("cohear","model","nvvm")) {
+    if (-not [string]::IsNullOrWhiteSpace(`$repoBase) -and (Test-Path (Join-Path `$repoBase "scripts\update-dependencies.ps1"))) {
+        & (Join-Path `$repoBase "scripts\update-dependencies.ps1") -Component `$Component -SettingsDir `$settingsDir
+    } else {
+        throw "Komponente '`$Component' benötigt die Build-Sourcen (REPO_BASEDIR). Portable-only unterstützt hierfür kein Update."
+    }
+}
 "@ | Set-Content -Encoding utf8 -Path (Join-Path $settingsDir "update-dependencies.ps1")
 Copy-Item (Join-Path $root "scripts\rotate-secrets.ps1") (Join-Path $settingsDir "rotate-secrets-core.ps1") -Force
 @"
@@ -398,6 +426,15 @@ Write-Host "Security ENV: `$securityEnvLocal"
 "@ | Set-Content -Encoding utf8 -Path (Join-Path $settingsDir "PreparePortable.ps1")
 
 & (Join-Path $root "scripts\publish-windows-x64.ps1")
+New-Item -ItemType Directory -Force -Path (Join-Path $settingsDir "run\app") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $settingsDir "src") | Out-Null
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $settingsDir "run\app\windows-x64")
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $settingsDir "src\CohearMailTranscriber")
+Copy-Item (Join-Path $root "compose.yaml") (Join-Path $settingsDir "compose.yaml") -Force
+Copy-Item (Join-Path $root "compose.gpu.yaml") (Join-Path $settingsDir "compose.gpu.yaml") -Force
+Copy-Item (Join-Path $root "Dockerfile") (Join-Path $settingsDir "Dockerfile") -Force
+Copy-Item (Join-Path $root "src\CohearMailTranscriber") (Join-Path $settingsDir "src\CohearMailTranscriber") -Recurse -Force
+Copy-Item (Join-Path $root "publish\windows-x64") (Join-Path $settingsDir "run\app\windows-x64") -Recurse -Force
 
 $runScript = Join-Path $settingsDir "Run.ps1"
 $runOnceScript = Join-Path $settingsDir "RunOneTime.ps1"
@@ -424,7 +461,7 @@ Import-CohearEnv `$mainEnv
 Import-CohearEnv `$securityEnv
 `$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
 if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
-`$publishExe = Join-Path `$baseDir "publish\windows-x64\CohearMailTranscriber.exe"
+`$publishExe = Join-Path `$installDir "run\app\windows-x64\CohearMailTranscriber.exe"
 "@
 
 @"
@@ -478,7 +515,7 @@ $loadEnvFunction
 Import-CohearEnv `$mainEnv
 `$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
 if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
-`$publishExe = Join-Path `$baseDir "publish\windows-x64\CohearMailTranscriber.exe"
+`$publishExe = Join-Path `$installDir "run\app\windows-x64\CohearMailTranscriber.exe"
 `$nssmPath = Join-Path `$installDir "tools\nssm\nssm.exe"
 if (-not (Test-Path `$nssmPath)) { `$nssmPath = (Get-Command nssm.exe).Source }
 & `$nssmPath install CohearMailTranscriber `$publishExe
@@ -527,7 +564,7 @@ $loadEnvFunction
 Import-CohearEnv `$mainEnv
 `$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
 if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
-`$publishExe = Join-Path `$baseDir "publish\windows-x64\CohearMailTranscriber.exe"
+`$publishExe = Join-Path `$installDir "run\app\windows-x64\CohearMailTranscriber.exe"
 `$action = New-ScheduledTaskAction -Execute `$publishExe -Argument "--mode daemon" -WorkingDirectory `$baseDir
 `$trigger = New-ScheduledTaskTrigger -AtStartup
 `$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
@@ -545,7 +582,7 @@ $loadEnvFunction
 Import-CohearEnv `$mainEnv
 `$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
 if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
-`$publishExe = Join-Path `$baseDir "publish\windows-x64\CohearMailTranscriber.exe"
+`$publishExe = Join-Path `$installDir "run\app\windows-x64\CohearMailTranscriber.exe"
 `$weekdayAction = New-ScheduledTaskAction -Execute `$publishExe -Argument "--mode once" -WorkingDirectory `$baseDir
 `$weekdayTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "$weekdayStart"
 `$weekdayTrigger.Repetition.Interval = "PT${pollMinutes}M"

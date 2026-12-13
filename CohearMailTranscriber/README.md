@@ -298,6 +298,8 @@ Im Windows-Installationsordner werden immer zusätzlich erzeugt:
 - `rotate-secrets.ps1`: Secret-Rotation
 - `update-dependencies.ps1`: Komponenten-Updates einschließlich `nssm`
 
+Zur Portabilität werden die App-Binaries unter `run/app` im Installationsordner abgelegt und die erzeugten Startskripte nutzen diese lokalen Pfade.
+
 Für Linux werden erzeugt:
 
 - `Run.sh`, `Stop.sh`, `RunOneTime.sh`
