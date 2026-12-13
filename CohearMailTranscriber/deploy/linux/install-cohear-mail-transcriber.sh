@@ -186,6 +186,7 @@ EOF
 chmod 600 "$SECURITY_ENV"
 
 cat > "$MAIN_ENV" <<EOF
+BASEDIR=$ROOT
 COHEAR_SECURITY_PRIVATE_KEY_PATH=$PRIVATE_KEY
 COHEAR_SECURITY_ENV_FILE=$SECURITY_ENV
 IMAP_HOST=$IMAP_HOST
@@ -223,7 +224,15 @@ fi
 cat > "$SETTINGS_DIR/update-dependencies.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-exec "$ROOT/scripts/update-dependencies.sh" "\$@"
+SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+if [[ -f "\$MAIN_ENV" ]]; then
+  set -a
+  source "\$MAIN_ENV"
+  set +a
+fi
+BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
+exec "\$BASE_DIR/scripts/update-dependencies.sh" "\$@"
 EOF
 chmod 0755 "$SETTINGS_DIR/update-dependencies.sh"
 cp "$ROOT/scripts/rotate-secrets.sh" "$SETTINGS_DIR/rotate-secrets-core.sh"
@@ -232,7 +241,14 @@ cat > "$SETTINGS_DIR/rotate-secrets.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
 SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
-exec "\$SCRIPT_DIR/rotate-secrets-core.sh" "$SETTINGS_DIR" "$SECURITY_ENV" "$PRIVATE_KEY" "$PUBLIC_KEY"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+set -a
+source "\$MAIN_ENV"
+set +a
+SECURITY_ENV_LOCAL="\${COHEAR_SECURITY_ENV_FILE:-\$SCRIPT_DIR/CohearMailTransfer.security.env}"
+PRIVATE_KEY_LOCAL="\${COHEAR_SECURITY_PRIVATE_KEY_PATH:-\$SCRIPT_DIR/private-key.pem}"
+PUBLIC_KEY_LOCAL="\$SCRIPT_DIR/private-key-public.pem"
+exec "\$SCRIPT_DIR/rotate-secrets-core.sh" "\$SCRIPT_DIR" "\$SECURITY_ENV_LOCAL" "\$PRIVATE_KEY_LOCAL" "\$PUBLIC_KEY_LOCAL"
 EOF
 chmod 0755 "$SETTINGS_DIR/rotate-secrets.sh"
 cat > "$SETTINGS_DIR/PreparePortable.sh" <<'EOF'
@@ -281,6 +297,7 @@ STATE_LOCAL="$INSTALL_DIR/state.json"
 
 upsert_env "$MAIN_ENV" "COHEAR_SECURITY_PRIVATE_KEY_PATH" "$PRIVATE_KEY"
 upsert_env "$MAIN_ENV" "COHEAR_SECURITY_ENV_FILE" "$SECURITY_ENV"
+upsert_env "$MAIN_ENV" "BASEDIR" "$INSTALL_DIR"
 upsert_env "$MAIN_ENV" "COHEAR_BINARY_LINUX" "$COHEAR_BINARY_LOCAL"
 upsert_env "$MAIN_ENV" "COHEAR_MODEL_PATH_LINUX" "$MODEL_LOCAL"
 upsert_env "$MAIN_ENV" "FFMPEG_BINARY_LINUX" "$FFMPEG_LOCAL"
@@ -360,55 +377,85 @@ STOP_SCRIPT="$SETTINGS_DIR/Stop.sh"
 cat > "$RUN_SCRIPT" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
+SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+SECURITY_ENV="\$SCRIPT_DIR/CohearMailTransfer.security.env"
 set -a
-source "$MAIN_ENV"
-source "$SECURITY_ENV"
+source "\$MAIN_ENV"
+source "\$SECURITY_ENV"
 set +a
-nohup "$DOTNET_BIN" "$ROOT/publish/linux-x64/CohearMailTranscriber.dll" --mode daemon >>"$SETTINGS_DIR/cohear-mail.log" 2>&1 &
-echo \$! > "$SETTINGS_DIR/cohear-mail.pid"
+BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
+WORK_LOCAL="\${WORK_DIR_LINUX:-\$SCRIPT_DIR/work}"
+DOTNET_LOCAL="\$(command -v dotnet 2>/dev/null || true)"
+if [[ -z "\$DOTNET_LOCAL" && -x "\$HOME/.dotnet/dotnet" ]]; then DOTNET_LOCAL="\$HOME/.dotnet/dotnet"; fi
+mkdir -p "\$WORK_LOCAL"
+nohup "\$DOTNET_LOCAL" "\$BASE_DIR/publish/linux-x64/CohearMailTranscriber.dll" --mode daemon >>"\$WORK_LOCAL/cohear-mail.log" 2>&1 &
+echo \$! > "\$SCRIPT_DIR/cohear-mail.pid"
 EOF
 
 cat > "$STOP_SCRIPT" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
+SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+set -a
+source "\$MAIN_ENV"
+set +a
+BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
+WORK_LOCAL="\${WORK_DIR_LINUX:-\$SCRIPT_DIR/work}"
 sudo systemctl stop cohear-mail-transcriber.service 2>/dev/null || true
-cd "$ROOT"
+cd "\$BASE_DIR"
 docker compose stop 2>/dev/null || true
-if [[ -f "$WORK_DIR/cohear-mail-docker-logger.pid" ]]; then
-  logger_pid="\$(cat "$WORK_DIR/cohear-mail-docker-logger.pid" 2>/dev/null || true)"
+if [[ -f "\$WORK_LOCAL/cohear-mail-docker-logger.pid" ]]; then
+  logger_pid="\$(cat "\$WORK_LOCAL/cohear-mail-docker-logger.pid" 2>/dev/null || true)"
   if [[ -n "\$logger_pid" ]] && kill -0 "\$logger_pid" 2>/dev/null; then
     kill "\$logger_pid" 2>/dev/null || true
   fi
-  rm -f "$WORK_DIR/cohear-mail-docker-logger.pid"
+  rm -f "\$WORK_LOCAL/cohear-mail-docker-logger.pid"
 fi
-if [[ -f "$SETTINGS_DIR/cohear-mail.pid" ]]; then
-  kill "\$(cat "$SETTINGS_DIR/cohear-mail.pid")" 2>/dev/null || true
-  rm -f "$SETTINGS_DIR/cohear-mail.pid"
+if [[ -f "\$SCRIPT_DIR/cohear-mail.pid" ]]; then
+  kill "\$(cat "\$SCRIPT_DIR/cohear-mail.pid")" 2>/dev/null || true
+  rm -f "\$SCRIPT_DIR/cohear-mail.pid"
 fi
 EOF
 
 cat > "$SETTINGS_DIR/RunOneTime.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
+SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+SECURITY_ENV="\$SCRIPT_DIR/CohearMailTransfer.security.env"
 set -a
-source "$MAIN_ENV"
-source "$SECURITY_ENV"
+source "\$MAIN_ENV"
+source "\$SECURITY_ENV"
 set +a
-"$DOTNET_BIN" "$ROOT/publish/linux-x64/CohearMailTranscriber.dll" --mode once
+BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
+DOTNET_LOCAL="\$(command -v dotnet 2>/dev/null || true)"
+if [[ -z "\$DOTNET_LOCAL" && -x "\$HOME/.dotnet/dotnet" ]]; then DOTNET_LOCAL="\$HOME/.dotnet/dotnet"; fi
+"\$DOTNET_LOCAL" "\$BASE_DIR/publish/linux-x64/CohearMailTranscriber.dll" --mode once
 EOF
 
 cat > "$SETTINGS_DIR/RunDocker.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$ROOT"
-docker_env="$SETTINGS_DIR/CohearMailTranscriber.docker.env"
-docker_log_file="$WORK_DIR/cohear-mail-docker.log"
-docker_log_pid="$WORK_DIR/cohear-mail-docker-logger.pid"
+SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+SECURITY_ENV="\$SCRIPT_DIR/CohearMailTransfer.security.env"
+set -a
+source "\$MAIN_ENV"
+source "\$SECURITY_ENV"
+set +a
+BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
+WORK_LOCAL="\${WORK_DIR_LINUX:-\$SCRIPT_DIR/work}"
+cd "\$BASE_DIR"
+docker_env="\$SCRIPT_DIR/CohearMailTranscriber.docker.env"
+docker_log_file="\$WORK_LOCAL/cohear-mail-docker.log"
+docker_log_pid="\$WORK_LOCAL/cohear-mail-docker-logger.pid"
 sed -e 's|^COHEAR_SECURITY_PRIVATE_KEY_PATH=.*|COHEAR_SECURITY_PRIVATE_KEY_PATH=/run/secrets/cohear-mail-key.pem|' \
     -e 's|^COHEAR_SECURITY_ENV_FILE=.*|COHEAR_SECURITY_ENV_FILE=/run/secrets/cohear-mail-security.env|' \
-    "$MAIN_ENV" > "\$docker_env"
+    "\$MAIN_ENV" > "\$docker_env"
 chmod 600 "\$docker_env"
-mkdir -p "$WORK_DIR"
+mkdir -p "\$WORK_LOCAL"
 compose_files=(-f compose.yaml)
 gpu_value="\$(grep '^COHEAR_CUDA=' "\$docker_env" | tail -n 1 | cut -d'=' -f2- | tr '[:upper:]' '[:lower:]' || true)"
 if [[ "\$gpu_value" == "1" || "\$gpu_value" == "true" || "\$gpu_value" == "yes" || "\$gpu_value" == "y" || "\$gpu_value" == "on" ]]; then
@@ -421,7 +468,7 @@ if [[ -f "\$docker_log_pid" ]]; then
   fi
   rm -f "\$docker_log_pid"
 fi
-COHEAR_HOST_MAIN_ENV="\$docker_env" COHEAR_HOST_SECURITY_ENV="$SECURITY_ENV" COHEAR_HOST_SECURITY_KEY="$PRIVATE_KEY" COHEAR_HOST_BINARY="$COHEAR_BINARY" COHEAR_HOST_MODELS="$COHEAR_MODEL_PATH" COHEAR_HOST_FFMPEG="$FFMPEG_BINARY" docker compose "\${compose_files[@]}" up -d --build
+COHEAR_HOST_MAIN_ENV="\$docker_env" COHEAR_HOST_SECURITY_ENV="\$SECURITY_ENV" COHEAR_HOST_SECURITY_KEY="\$COHEAR_SECURITY_PRIVATE_KEY_PATH" COHEAR_HOST_BINARY="\$COHEAR_BINARY_LINUX" COHEAR_HOST_MODELS="\$COHEAR_MODEL_PATH_LINUX" COHEAR_HOST_FFMPEG="\$FFMPEG_BINARY_LINUX" docker compose "\${compose_files[@]}" up -d --build
 nohup docker compose "\${compose_files[@]}" logs -f cohear-mail >>"\$docker_log_file" 2>&1 &
 echo \$! > "\$docker_log_pid"
 EOF
@@ -429,8 +476,15 @@ EOF
 cat > "$SETTINGS_DIR/RemoveDocker.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$ROOT"
-docker_log_pid="$WORK_DIR/cohear-mail-docker-logger.pid"
+SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+set -a
+source "\$MAIN_ENV"
+set +a
+BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
+WORK_LOCAL="\${WORK_DIR_LINUX:-\$SCRIPT_DIR/work}"
+cd "\$BASE_DIR"
+docker_log_pid="\$WORK_LOCAL/cohear-mail-docker-logger.pid"
 if [[ -f "\$docker_log_pid" ]]; then
   logger_pid="\$(cat "\$docker_log_pid" 2>/dev/null || true)"
   if [[ -n "\$logger_pid" ]] && kill -0 "\$logger_pid" 2>/dev/null; then
@@ -446,7 +500,17 @@ SERVICE_USER="$(read_input "Systemd-Benutzer" "$(whoami)")"
 cat > "$SETTINGS_DIR/InstallSystemD.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-sudo tee /etc/systemd/system/cohear-mail-transcriber.service >/dev/null <<'UNIT'
+SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+SECURITY_ENV="\$SCRIPT_DIR/CohearMailTransfer.security.env"
+set -a
+source "\$MAIN_ENV"
+source "\$SECURITY_ENV"
+set +a
+BASE_DIR="\${BASEDIR:-\$SCRIPT_DIR}"
+DOTNET_LOCAL="\$(command -v dotnet 2>/dev/null || true)"
+if [[ -z "\$DOTNET_LOCAL" && -x "\$HOME/.dotnet/dotnet" ]]; then DOTNET_LOCAL="\$HOME/.dotnet/dotnet"; fi
+sudo tee /etc/systemd/system/cohear-mail-transcriber.service >/dev/null <<UNIT
 [Unit]
 Description=Cohear Mail Transcriber
 After=network-online.target
@@ -455,10 +519,10 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=$SERVICE_USER
-WorkingDirectory=$ROOT
-EnvironmentFile=$MAIN_ENV
-EnvironmentFile=$SECURITY_ENV
-ExecStart=$DOTNET_BIN $ROOT/publish/linux-x64/CohearMailTranscriber.dll --mode daemon
+WorkingDirectory=\$BASE_DIR
+EnvironmentFile=\$MAIN_ENV
+EnvironmentFile=\$SECURITY_ENV
+ExecStart=\$DOTNET_LOCAL \$BASE_DIR/publish/linux-x64/CohearMailTranscriber.dll --mode daemon
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=true
@@ -481,11 +545,21 @@ EOF
 cat > "$SETTINGS_DIR/CreateBatchJobs.sh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-HOURS_WEEKDAYS="${WEEKDAY_START:0:2}-${WEEKDAY_END:0:2}"
-HOURS_SATURDAY="${SATURDAY_START:0:2}-${SATURDAY_END:0:2}"
+SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+MAIN_ENV="\$SCRIPT_DIR/CohearMailTranscriber.env"
+set -a
+source "\$MAIN_ENV"
+set +a
+POLL="\${POLL_MINUTES:-$POLL_MINUTES}"
+WEEKDAY_START_LOCAL="\${SCHEDULE_WEEKDAY_START:-$WEEKDAY_START}"
+WEEKDAY_END_LOCAL="\${SCHEDULE_WEEKDAY_END:-$WEEKDAY_END}"
+SATURDAY_START_LOCAL="\${SCHEDULE_SATURDAY_START:-$SATURDAY_START}"
+SATURDAY_END_LOCAL="\${SCHEDULE_SATURDAY_END:-$SATURDAY_END}"
+HOURS_WEEKDAYS="\${WEEKDAY_START_LOCAL:0:2}-\${WEEKDAY_END_LOCAL:0:2}"
+HOURS_SATURDAY="\${SATURDAY_START_LOCAL:0:2}-\${SATURDAY_END_LOCAL:0:2}"
 (crontab -l 2>/dev/null | grep -v 'CohearMailTranscriber' || true
-  echo "*/$POLL_MINUTES \$HOURS_WEEKDAYS * * 1-5 $SETTINGS_DIR/RunOneTime.sh # CohearMailTranscriber"
-  echo "*/$POLL_MINUTES \$HOURS_SATURDAY * * 6 $SETTINGS_DIR/RunOneTime.sh # CohearMailTranscriber") | crontab -
+  echo "*/\$POLL \$HOURS_WEEKDAYS * * 1-5 \$SCRIPT_DIR/RunOneTime.sh # CohearMailTranscriber"
+  echo "*/\$POLL \$HOURS_SATURDAY * * 6 \$SCRIPT_DIR/RunOneTime.sh # CohearMailTranscriber") | crontab -
 EOF
 
 cat > "$SETTINGS_DIR/DeleteBatchJobs.sh" <<'EOF'

@@ -40,6 +40,7 @@ Wichtige Variablen:
 - `FFMPEG_BINARY_WINDOWS`, `FFMPEG_BINARY_LINUX`: OS-spezifische ffmpeg-Pfade
 - `WORK_DIR_WINDOWS`, `WORK_DIR_LINUX`: OS-spezifische Arbeitsverzeichnisse
 - `STATE_FILE_WINDOWS`, `STATE_FILE_LINUX`: OS-spezifische State-Dateien
+- `BASEDIR`: Basisverzeichnis für Publish/Compose/Skripte (wird von den Install-Skripten und `PreparePortable` gesetzt)
 - `COHEAR_LANGUAGE`: `de`, eine andere unterstützte Sprache oder `auto`
 - `COHEAR_CLEAN`: bereinigtes statt wörtlichem Transkript
 - `COHEAR_INT8`: INT8 aktivieren

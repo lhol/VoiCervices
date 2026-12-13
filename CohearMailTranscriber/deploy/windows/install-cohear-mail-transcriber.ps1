@@ -231,6 +231,7 @@ $encryptedPassword = "RSA4096:" + [Convert]::ToBase64String($cipher)
 ) | Set-Content -Encoding ascii -Path $securityEnv
 
 @(
+    "BASEDIR=$root",
     "COHEAR_SECURITY_PRIVATE_KEY_PATH=$privateKey",
     "COHEAR_SECURITY_ENV_FILE=$securityEnv",
     "IMAP_HOST=$imapHost",
@@ -267,7 +268,20 @@ if (-not $modelSource) {
 }
 @"
 param([Parameter(ValueFromRemainingArguments = `$true)][object[]]`$Arguments)
-& "$root\scripts\update-dependencies.ps1" @Arguments
+function Import-CohearEnv([string]`$Path) {
+    foreach (`$line in Get-Content `$Path) {
+        `$line = `$line.Trim()
+        if (`$line -and -not `$line.StartsWith("#") -and `$line.Contains("=")) {
+            `$index = `$line.IndexOf("=")
+            [Environment]::SetEnvironmentVariable(`$line.Substring(0, `$index), `$line.Substring(`$index + 1), "Process")
+        }
+    }
+}
+`$mainEnv = Join-Path `$PSScriptRoot "CohearMailTranscriber.env"
+Import-CohearEnv `$mainEnv
+`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
+if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$PSScriptRoot }
+& (Join-Path `$baseDir "scripts\update-dependencies.ps1") @Arguments
 "@ | Set-Content -Encoding utf8 -Path (Join-Path $settingsDir "update-dependencies.ps1")
 Copy-Item (Join-Path $root "scripts\rotate-secrets.ps1") (Join-Path $settingsDir "rotate-secrets-core.ps1") -Force
 @"
@@ -330,6 +344,7 @@ if (`$existingCohear -match 'x64-(cpu|cuda13)\\cohear\.exe') { `$cohearVariant =
 
 Set-EnvValue -Path `$mainEnv -Name "COHEAR_SECURITY_PRIVATE_KEY_PATH" -Value `$privateKeyLocal
 Set-EnvValue -Path `$mainEnv -Name "COHEAR_SECURITY_ENV_FILE" -Value `$securityEnvLocal
+Set-EnvValue -Path `$mainEnv -Name "BASEDIR" -Value `$installDir
 Set-EnvValue -Path `$mainEnv -Name "COHEAR_BINARY_WINDOWS" -Value `$cohearBinaryLocal
 Set-EnvValue -Path `$mainEnv -Name "COHEAR_MODEL_PATH_WINDOWS" -Value (Join-Path `$installDir "run\models\`$modelFolder")
 Set-EnvValue -Path `$mainEnv -Name "FFMPEG_BINARY_WINDOWS" -Value `$ffmpegLocal
@@ -387,7 +402,6 @@ Write-Host "Security ENV: `$securityEnvLocal"
 $runScript = Join-Path $settingsDir "Run.ps1"
 $runOnceScript = Join-Path $settingsDir "RunOneTime.ps1"
 $stopScript = Join-Path $settingsDir "Stop.ps1"
-$publishExe = Join-Path $root "publish\windows-x64\CohearMailTranscriber.exe"
 
 $loadEnvFunction = @'
 function Import-CohearEnv([string]$Path) {
@@ -403,27 +417,39 @@ function Import-CohearEnv([string]$Path) {
 
 $baseRun = @"
 $loadEnvFunction
-Import-CohearEnv "$mainEnv"
-Import-CohearEnv "$securityEnv"
+`$installDir = `$PSScriptRoot
+`$mainEnv = Join-Path `$installDir "CohearMailTranscriber.env"
+`$securityEnv = Join-Path `$installDir "CohearMailTransfer.security.env"
+Import-CohearEnv `$mainEnv
+Import-CohearEnv `$securityEnv
+`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
+if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
+`$publishExe = Join-Path `$baseDir "publish\windows-x64\CohearMailTranscriber.exe"
 "@
 
 @"
 $baseRun
-& "$publishExe" --mode daemon
+& `$publishExe --mode daemon
 "@ | Set-Content -Encoding utf8 -Path $runScript
 
 @"
 $baseRun
-& "$publishExe" --mode once
+& `$publishExe --mode once
 "@ | Set-Content -Encoding utf8 -Path $runOnceScript
 
 @"
-`$nssm = "$settingsDir\tools\nssm\nssm.exe"
+`$installDir = `$PSScriptRoot
+`$mainEnv = Join-Path `$installDir "CohearMailTranscriber.env"
+$loadEnvFunction
+Import-CohearEnv `$mainEnv
+`$nssm = Join-Path `$installDir "tools\nssm\nssm.exe"
 if (Test-Path `$nssm) { & `$nssm stop CohearMailTranscriber }
 Stop-ScheduledTask -TaskName "CohearMailTranscriber-Daemon" -ErrorAction SilentlyContinue
 Stop-ScheduledTask -TaskName "CohearMailTranscriber-Weekdays" -ErrorAction SilentlyContinue
 Stop-ScheduledTask -TaskName "CohearMailTranscriber-Saturday" -ErrorAction SilentlyContinue
-`$dockerLogPid = Join-Path "$workDir" "cohear-mail-docker-logger.pid"
+`$workDir = [Environment]::GetEnvironmentVariable("WORK_DIR_WINDOWS", "Process")
+if ([string]::IsNullOrWhiteSpace(`$workDir)) { `$workDir = Join-Path `$installDir "work" }
+`$dockerLogPid = Join-Path `$workDir "cohear-mail-docker-logger.pid"
 if (Test-Path `$dockerLogPid) {
     `$loggerPid = Get-Content `$dockerLogPid -ErrorAction SilentlyContinue
     if (`$loggerPid -and (Get-Process -Id `$loggerPid -ErrorAction SilentlyContinue)) {
@@ -445,10 +471,18 @@ $removeDockerScript = Join-Path $settingsDir "RemoveDocker.ps1"
 
 @"
 #Requires -RunAsAdministrator
-`$nssmPath = "$settingsDir\tools\nssm\nssm.exe"
+`$installDir = `$PSScriptRoot
+`$mainEnv = Join-Path `$installDir "CohearMailTranscriber.env"
+`$securityEnv = Join-Path `$installDir "CohearMailTransfer.security.env"
+$loadEnvFunction
+Import-CohearEnv `$mainEnv
+`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
+if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
+`$publishExe = Join-Path `$baseDir "publish\windows-x64\CohearMailTranscriber.exe"
+`$nssmPath = Join-Path `$installDir "tools\nssm\nssm.exe"
 if (-not (Test-Path `$nssmPath)) { `$nssmPath = (Get-Command nssm.exe).Source }
-& `$nssmPath install CohearMailTranscriber "$publishExe"
-& `$nssmPath set CohearMailTranscriber AppDirectory "$root"
+& `$nssmPath install CohearMailTranscriber `$publishExe
+& `$nssmPath set CohearMailTranscriber AppDirectory `$baseDir
 & `$nssmPath set CohearMailTranscriber AppParameters "--mode daemon"
 & `$nssmPath set CohearMailTranscriber Start SERVICE_AUTO_START
 `$defaultUser = if (`$env:USERDOMAIN) { "`$env:USERDOMAIN\`$env:USERNAME" } else { `$env:USERNAME }
@@ -480,14 +514,21 @@ foreach (`$envPath in @("$mainEnv", "$securityEnv")) {
 
 @"
 #Requires -RunAsAdministrator
-`$nssm = "$settingsDir\tools\nssm\nssm.exe"
+`$nssm = Join-Path `$PSScriptRoot "tools\nssm\nssm.exe"
 if (-not (Test-Path `$nssm)) { `$nssm = (Get-Command nssm.exe).Source }
 & `$nssm stop CohearMailTranscriber
 & `$nssm remove CohearMailTranscriber confirm
 "@ | Set-Content -Encoding utf8 -Path $removeServiceScript
 
 @"
-`$action = New-ScheduledTaskAction -Execute "$publishExe" -Argument "--mode daemon" -WorkingDirectory "$root"
+`$installDir = `$PSScriptRoot
+`$mainEnv = Join-Path `$installDir "CohearMailTranscriber.env"
+$loadEnvFunction
+Import-CohearEnv `$mainEnv
+`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
+if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
+`$publishExe = Join-Path `$baseDir "publish\windows-x64\CohearMailTranscriber.exe"
+`$action = New-ScheduledTaskAction -Execute `$publishExe -Argument "--mode daemon" -WorkingDirectory `$baseDir
 `$trigger = New-ScheduledTaskTrigger -AtStartup
 `$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
 Register-ScheduledTask -TaskName "CohearMailTranscriber-Daemon" -Action `$action -Trigger `$trigger -Settings `$settings -Force
@@ -498,7 +539,14 @@ Unregister-ScheduledTask -TaskName "CohearMailTranscriber-Daemon" -Confirm:`$fal
 "@ | Set-Content -Encoding utf8 -Path $removeTaskScript
 
 @"
-`$weekdayAction = New-ScheduledTaskAction -Execute "$publishExe" -Argument "--mode once" -WorkingDirectory "$root"
+`$installDir = `$PSScriptRoot
+`$mainEnv = Join-Path `$installDir "CohearMailTranscriber.env"
+$loadEnvFunction
+Import-CohearEnv `$mainEnv
+`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
+if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
+`$publishExe = Join-Path `$baseDir "publish\windows-x64\CohearMailTranscriber.exe"
+`$weekdayAction = New-ScheduledTaskAction -Execute `$publishExe -Argument "--mode once" -WorkingDirectory `$baseDir
 `$weekdayTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "$weekdayStart"
 `$weekdayTrigger.Repetition.Interval = "PT${pollMinutes}M"
 `$weekdayTrigger.Repetition.Duration = "PT17H"
@@ -516,14 +564,23 @@ Unregister-ScheduledTask -TaskName "CohearMailTranscriber-Saturday" -Confirm:`$f
 "@ | Set-Content -Encoding utf8 -Path $removeTimedTaskScript
 
 @"
-`$dockerEnv = Join-Path `$PSScriptRoot "CohearMailTranscriber.docker.env"
-Get-Content "$mainEnv" | ForEach-Object {
+`$installDir = `$PSScriptRoot
+`$mainEnv = Join-Path `$installDir "CohearMailTranscriber.env"
+$loadEnvFunction
+Import-CohearEnv `$mainEnv
+`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
+if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
+`$securityEnv = Join-Path `$installDir "CohearMailTransfer.security.env"
+`$dockerEnv = Join-Path `$installDir "CohearMailTranscriber.docker.env"
+Get-Content `$mainEnv | ForEach-Object {
   if (`$_ -like 'COHEAR_SECURITY_PRIVATE_KEY_PATH=*') { 'COHEAR_SECURITY_PRIVATE_KEY_PATH=/run/secrets/cohear-mail-key.pem' }
   elseif (`$_ -like 'COHEAR_SECURITY_ENV_FILE=*') { 'COHEAR_SECURITY_ENV_FILE=/run/secrets/cohear-mail-security.env' }
   else { `$_ }
 } | Set-Content -Path `$dockerEnv -Encoding ascii
-`$dockerLogFile = Join-Path "$workDir" "cohear-mail-docker.log"
-`$dockerLogPid = Join-Path "$workDir" "cohear-mail-docker-logger.pid"
+`$workDir = [Environment]::GetEnvironmentVariable("WORK_DIR_WINDOWS", "Process")
+if ([string]::IsNullOrWhiteSpace(`$workDir)) { `$workDir = Join-Path `$installDir "work" }
+`$dockerLogFile = Join-Path `$workDir "cohear-mail-docker.log"
+`$dockerLogPid = Join-Path `$workDir "cohear-mail-docker-logger.pid"
 function Get-DockerEnvValue([string]`$Path, [string]`$Name) {
     foreach (`$line in Get-Content `$Path) {
         `$trimmed = `$line.Trim()
@@ -538,12 +595,12 @@ function Get-DockerEnvValue([string]`$Path, [string]`$Name) {
 `$composeArgs = @("-f", "compose.yaml")
 if (`$useGpu) { `$composeArgs += @("-f", "compose.gpu.yaml") }
 `$env:COHEAR_HOST_MAIN_ENV = `$dockerEnv
-`$env:COHEAR_HOST_SECURITY_ENV = "$securityEnv"
-`$env:COHEAR_HOST_SECURITY_KEY = "$privateKey"
-`$env:COHEAR_HOST_BINARY = "$cohearBinary"
-`$env:COHEAR_HOST_MODELS = "$modelPath"
-`$env:COHEAR_HOST_FFMPEG = "$ffmpegBinary"
-New-Item -ItemType Directory -Force -Path "$workDir" | Out-Null
+`$env:COHEAR_HOST_SECURITY_ENV = `$securityEnv
+`$env:COHEAR_HOST_SECURITY_KEY = [Environment]::GetEnvironmentVariable("COHEAR_SECURITY_PRIVATE_KEY_PATH", "Process")
+`$env:COHEAR_HOST_BINARY = [Environment]::GetEnvironmentVariable("COHEAR_BINARY_WINDOWS", "Process")
+`$env:COHEAR_HOST_MODELS = [Environment]::GetEnvironmentVariable("COHEAR_MODEL_PATH_WINDOWS", "Process")
+`$env:COHEAR_HOST_FFMPEG = [Environment]::GetEnvironmentVariable("FFMPEG_BINARY_WINDOWS", "Process")
+New-Item -ItemType Directory -Force -Path `$workDir | Out-Null
 if (Test-Path `$dockerLogPid) {
     `$existingPid = Get-Content `$dockerLogPid -ErrorAction SilentlyContinue
     if (`$existingPid -and (Get-Process -Id `$existingPid -ErrorAction SilentlyContinue)) {
@@ -551,11 +608,11 @@ if (Test-Path `$dockerLogPid) {
     }
     Remove-Item `$dockerLogPid -ErrorAction SilentlyContinue
 }
-Push-Location "$root"
+Push-Location `$baseDir
 try {
     docker compose @composeArgs up -d --build
     `$composeArgString = (`$composeArgs + @("logs", "-f", "cohear-mail")) -join " "
-    `$logCmd = "Set-Location -LiteralPath '$root'; docker compose `$composeArgString *>> '$dockerLogFile'"
+    `$logCmd = "Set-Location -LiteralPath '$baseDir'; docker compose `$composeArgString *>> '$dockerLogFile'"
     `$proc = Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", `$logCmd -WindowStyle Hidden -PassThru
     `$proc.Id | Set-Content -Encoding ascii -Path `$dockerLogPid
 }
@@ -563,8 +620,15 @@ finally { Pop-Location }
 "@ | Set-Content -Encoding utf8 -Path $runDockerScript
 
 @"
-`$dockerEnv = Join-Path `$PSScriptRoot "CohearMailTranscriber.docker.env"
-`$dockerLogPid = Join-Path "$workDir" "cohear-mail-docker-logger.pid"
+`$installDir = `$PSScriptRoot
+`$mainEnv = Join-Path `$installDir "CohearMailTranscriber.env"
+$loadEnvFunction
+Import-CohearEnv `$mainEnv
+`$baseDir = [Environment]::GetEnvironmentVariable("BASEDIR", "Process")
+if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
+`$workDir = [Environment]::GetEnvironmentVariable("WORK_DIR_WINDOWS", "Process")
+if ([string]::IsNullOrWhiteSpace(`$workDir)) { `$workDir = Join-Path `$installDir "work" }
+`$dockerLogPid = Join-Path `$workDir "cohear-mail-docker-logger.pid"
 if (Test-Path `$dockerLogPid) {
     `$loggerPid = Get-Content `$dockerLogPid -ErrorAction SilentlyContinue
     if (`$loggerPid -and (Get-Process -Id `$loggerPid -ErrorAction SilentlyContinue)) {
@@ -572,7 +636,7 @@ if (Test-Path `$dockerLogPid) {
     }
     Remove-Item `$dockerLogPid -ErrorAction SilentlyContinue
 }
-Push-Location "$root"
+Push-Location `$baseDir
 try {
     docker compose -f compose.yaml -f compose.gpu.yaml down
     docker compose -f compose.yaml down
