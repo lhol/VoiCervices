@@ -3,7 +3,7 @@ WORKDIR /src
 COPY src/CohearMailTranscriber/CohearMailTranscriber.csproj ./
 RUN dotnet restore
 COPY src/CohearMailTranscriber/. ./
-RUN dotnet publish -c Release -o /out --no-restore
+RUN dotnet publish -c Release -o /out
 
 FROM mcr.microsoft.com/dotnet/runtime:8.0
 RUN apt-get update \
