@@ -11,8 +11,13 @@ using MailKit.Security;
 using MimeKit;
 
 Console.OutputEncoding = Encoding.UTF8;
-LoadSecurityEnvironment();
 var runMode = ParseRunMode(args);
+if (runMode == "admin")
+{
+    await AdminServer.RunAsync(args);
+    return;
+}
+LoadSecurityEnvironment();
 var cfg = Settings.FromEnvironment(runMode);
 Directory.CreateDirectory(cfg.WorkDir);
 var logWriter = new DualOutputTextWriter(cfg.WorkDir, Console.Out);
@@ -132,7 +137,23 @@ static async Task ProcessMailboxAsync(Settings cfg, State state, CancellationTok
             continue;
         }
 
-        var sender = message.ReplyTo.Mailboxes.FirstOrDefault() ?? message.From.Mailboxes.FirstOrDefault();
+        var fromSender = message.From.Mailboxes.FirstOrDefault();
+        if (cfg.AllowedSenders.Count > 0 &&
+            (fromSender is null || !cfg.AllowedSenders.Contains(fromSender.Address)))
+        {
+            Console.WriteLine($"UID {uid}: Absender nicht in ALLOWED_SENDER_LIST.");
+            await MarkProcessedAsync(folder, uid, key, state, cfg, ct);
+            continue;
+        }
+        if (!string.IsNullOrWhiteSpace(cfg.Keyword) &&
+            (message.Subject is null || !message.Subject.StartsWith(cfg.Keyword, StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine($"UID {uid}: Betreff beginnt nicht mit KEYWORD.");
+            await MarkProcessedAsync(folder, uid, key, state, cfg, ct);
+            continue;
+        }
+
+        var sender = ResolveReturnRecipient(cfg, message);
         if (sender is null)
         {
             Console.Error.WriteLine($"UID {uid}: kein antwortbarer Absender.");
@@ -303,6 +324,18 @@ static MimeMessage BuildErrorReply(Settings c, MimeMessage original, MailboxAddr
     return reply;
 }
 
+static MailboxAddress? ResolveReturnRecipient(Settings c, MimeMessage original)
+{
+    return c.ReturnTo switch
+    {
+        ReturnToMode.From => original.From.Mailboxes.FirstOrDefault(),
+        ReturnToMode.ReplyTo => original.ReplyTo.Mailboxes.FirstOrDefault()
+            ?? original.From.Mailboxes.FirstOrDefault(),
+        ReturnToMode.Address or ReturnToMode.Static => new MailboxAddress(c.ReturnToAddress, c.ReturnToAddress),
+        _ => original.ReplyTo.Mailboxes.FirstOrDefault() ?? original.From.Mailboxes.FirstOrDefault()
+    };
+}
+
 static MimeMessage NewReply(Settings c, MimeMessage original, MailboxAddress recipient)
 {
     var reply = new MimeMessage();
@@ -352,12 +385,16 @@ static string ParseRunMode(string[] args)
         if (args[i].Equals("--daemon", StringComparison.OrdinalIgnoreCase) ||
             args[i].Equals("daemon", StringComparison.OrdinalIgnoreCase))
             return "daemon";
+        if (args[i].Equals("--admin", StringComparison.OrdinalIgnoreCase) ||
+            args[i].Equals("admin", StringComparison.OrdinalIgnoreCase))
+            return "admin";
         if (args[i].Equals("--mode", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
         {
             var value = args[++i];
             if (value.Equals("once", StringComparison.OrdinalIgnoreCase)) return "once";
             if (value.Equals("daemon", StringComparison.OrdinalIgnoreCase)) return "daemon";
-            throw new ArgumentException("Argument --mode muss daemon oder once sein.");
+            if (value.Equals("admin", StringComparison.OrdinalIgnoreCase)) return "admin";
+            throw new ArgumentException("Argument --mode muss daemon, once oder admin sein.");
         }
     }
     return "daemon";
@@ -427,6 +464,14 @@ enum OriginalMailAction
     Delete
 }
 
+enum ReturnToMode
+{
+    From,
+    ReplyTo,
+    Address,
+    Static
+}
+
 sealed class State
 {
     public HashSet<string> Processed { get; set; } = new(StringComparer.Ordinal);
@@ -445,6 +490,7 @@ sealed record Settings(
     string ImapHost, int ImapPort, SecureSocketOptions ImapSecurity, string ImapFolder,
     string SmtpHost, int SmtpPort, SecureSocketOptions SmtpSecurity,
     string Username, string Password, string MailFrom, string MailFromName,
+    HashSet<string> AllowedSenders, string Keyword, ReturnToMode ReturnTo, string ReturnToAddress,
     string CohearBinary, string ModelPath, string Language, bool Clean, bool Int8, bool Cuda,
     int Threads, bool NoDither, bool Timing, int CohearTimeoutSeconds,
     string FfmpegBinary, int FfmpegTimeoutSeconds, int NormalizeSampleRate, HashSet<string> NormalizeExtensions,
@@ -510,6 +556,21 @@ sealed record Settings(
         var originalAction = Enum.TryParse<OriginalMailAction>(Get("ORIGINAL_MAIL_ACTION", "read"), true, out var action)
             ? action
             : throw new InvalidOperationException("ENV ORIGINAL_MAIL_ACTION muss read oder delete sein.");
+        var allowedSenders = Get("ALLOWED_SENDER_LIST", "")
+            .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => x.Trim().Trim('<', '>'))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var keyword = Get("KEYWORD", GetOptional("MAIL_KEYWORD") ?? "");
+        var returnToAddress = Get("RETURN_TO_ADDRESS", "");
+        var returnToValue = Get("RETURN_TO", "ReplyTo").Trim();
+        var returnTo = returnToValue.Equals("Static", StringComparison.OrdinalIgnoreCase) ||
+                       returnToValue.Equals("Address", StringComparison.OrdinalIgnoreCase)
+            ? (returnToValue.Equals("Static", StringComparison.OrdinalIgnoreCase) ? ReturnToMode.Static : ReturnToMode.Address)
+            : Enum.TryParse<ReturnToMode>(returnToValue, true, out var parsedReturnTo)
+                ? parsedReturnTo
+                : throw new InvalidOperationException("ENV RETURN_TO muss From, ReplyTo oder Address/Static sein.");
+        if ((returnTo == ReturnToMode.Address || returnTo == ReturnToMode.Static) && string.IsNullOrWhiteSpace(returnToAddress))
+            throw new InvalidOperationException("ENV RETURN_TO_ADDRESS fehlt fuer RETURN_TO=Address oder Static.");
         static TimeSpan Time(string name, string defaultValue)
             => TimeSpan.TryParseExact(Environment.GetEnvironmentVariable(name) ?? defaultValue, @"hh\:mm", null, out var value)
                 ? value
@@ -521,6 +582,7 @@ sealed record Settings(
             Req("IMAP_HOST"), Int("IMAP_PORT", 993), Sec("IMAP_SECURITY", SecureSocketOptions.SslOnConnect), Get("IMAP_FOLDER", "INBOX"),
             Get("SMTP_HOST", Req("IMAP_HOST")), Int("SMTP_PORT", 465), Sec("SMTP_SECURITY", SecureSocketOptions.SslOnConnect),
             Req("MAIL_USERNAME"), Req("MAIL_PASSWORD"), Get("MAIL_FROM", Req("MAIL_USERNAME")), Get("MAIL_FROM_NAME", "Audio-Transkription"),
+            allowedSenders, keyword, returnTo, returnToAddress,
             cohearBinary, modelPath, Get("COHEAR_LANGUAGE", "de"), Bool("COHEAR_CLEAN", true), Bool("COHEAR_INT8", false), Bool("COHEAR_CUDA", false),
             Int("COHEAR_THREADS", 0), Bool("COHEAR_NO_DITHER", false), Bool("COHEAR_TIMING", true), Int("COHEAR_TIMEOUT_SECONDS", 1800),
             ffmpegBinary, Int("FFMPEG_TIMEOUT_SECONDS", 300), Int("NORMALIZE_SAMPLE_RATE", 16000),

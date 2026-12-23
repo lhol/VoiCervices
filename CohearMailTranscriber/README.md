@@ -35,6 +35,10 @@ Wichtige Variablen:
 - `IMAP_*`, `SMTP_*`: Server, Ports und TLS-Modus (`SslOnConnect`, `StartTls`, `Auto`)
 - `MAIL_USERNAME`, `MAIL_PASSWORD`: derselbe Account für Abruf und Versand
 - `MAIL_FROM`: muss beim Provider als erlaubte Absenderadresse gelten
+- `ALLOWED_SENDER_LIST`: optionales Komma-/Semikolon-getrenntes Whitelist für die FROM-Adresse
+- `KEYWORD`: optionales Prefix für den Betreff
+- `RETURN_TO`: `From`, `ReplyTo` oder `Address`/`Static`
+- `RETURN_TO_ADDRESS`: statische Zieladresse, wenn `RETURN_TO=Address` verwendet wird
 - `COHEAR_BINARY_WINDOWS`, `COHEAR_BINARY_LINUX`: OS-spezifische Binary-Pfade
 - `COHEAR_MODEL_PATH_WINDOWS`, `COHEAR_MODEL_PATH_LINUX`: OS-spezifische Modellpfade
 - `FFMPEG_BINARY_WINDOWS`, `FFMPEG_BINARY_LINUX`: OS-spezifische ffmpeg-Pfade
@@ -48,10 +52,20 @@ Wichtige Variablen:
 - `COHEAR_THREADS`: CPU-Threads, `0` nutzt den cohear-Standard
 - `NORMALIZE_SAMPLE_RATE`: Zielrate für ffmpeg-Normalisierung (Default `16000`)
 - `NORMALIZE_EXTENSIONS`: Dateiendungen, die vor cohear normalisiert werden (Default `.wav,.mp3,.m4a,.flac,.ogg,.opus,.aac,.wma`)
-- Laufmodus wird als Kommandozeilenargument gesteuert: `--mode daemon` (Default) oder `--mode once`
+- Laufmodus wird als Kommandozeilenargument gesteuert: `--mode daemon` (Default), `--mode once` oder `--mode admin`
 - `ONLY_UNREAD`: nur ungelesene Nachrichten untersuchen
 - `AUDIO_EXTENSIONS`: erlaubte Dateiendungen
 - `MAX_ATTACHMENT_MIB`: Größenlimit je Anhang
+
+## Lokale Administration
+
+Die Windows-Installation erzeugt zusätzlich `RunAdmin.ps1`. Starten Sie die Datei oder führen Sie aus:
+
+```powershell
+CohearMailTranscriber.exe --mode admin --admin-port 5080
+```
+
+Dann ist das Frontend unter `http://127.0.0.1:5080/` erreichbar. Der Verwaltungsserver bindet ausschließlich auf localhost. Dort können Haupt- und Sicherheitsparameter bearbeitet, das entschlüsselte Mail-Passwort eingesehen und ein neuer RSA-Schlüssel erzeugt werden.
 
 Das Programm erkennt automatisch, ob es auf Windows oder Linux läuft, und verwendet dann die passenden `*_WINDOWS` bzw. `*_LINUX` Werte.
 

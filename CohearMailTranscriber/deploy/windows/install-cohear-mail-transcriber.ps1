@@ -129,6 +129,12 @@ if ($smtpSecurity -eq "STARTTLS") { $smtpSecurity = "StartTls" }
 $username = Read-Value "Mail Benutzername" ""
 $password = Read-Secret "Mail Passwort"
 $mailFrom = Read-Value "MAIL_FROM" $username
+$allowedSenderList = Read-Value "Zulässige FROM-Absender (komma-/semikolon-getrennt, leer = alle)" ""
+$keyword = Read-Value "Erforderliches Keyword am Betreffanfang (leer = keines)" ""
+$returnTo = Read-Value "Rückantwort (From, ReplyTo, Address)" "ReplyTo"
+if ($returnTo -notin @("From","ReplyTo","Address","Static")) { throw "Ungültiger RETURN_TO-Wert: $returnTo" }
+$returnToAddress = ""
+if ($returnTo -in @("Address","Static")) { $returnToAddress = Read-Value "Statische Rückantwortadresse" "" }
 $modelName = Read-Value "Cohear Modell (nano oder 2b)" "nano"
 if ($modelName -eq "nano") { $modelPath = Join-Path $settingsDir "run\models\cohere-transcribe-2.0-nano" }
 elseif ($modelName -eq "2b") { $modelPath = Join-Path $settingsDir "run\models\cohere-transcribe-2.0" }
@@ -251,6 +257,10 @@ $encryptedPassword = "RSA4096:" + [Convert]::ToBase64String($cipher)
     "SMTP_SECURITY=$smtpSecurity",
     "MAIL_FROM=$mailFrom",
     "MAIL_FROM_NAME=Audio-Transkription",
+    "ALLOWED_SENDER_LIST=$allowedSenderList",
+    "KEYWORD=$keyword",
+    "RETURN_TO=$returnTo",
+    "RETURN_TO_ADDRESS=$returnToAddress",
     "COHEAR_BINARY_WINDOWS=$cohearBinary",
     "COHEAR_MODEL_PATH_WINDOWS=$modelPath",
     "FFMPEG_BINARY_WINDOWS=$ffmpegBinary",
@@ -478,6 +488,7 @@ if (Test-Path (Join-Path $root "publish\linux-x64\CohearMailTranscriber.dll")) {
 
 $runScript = Join-Path $settingsDir "Run.ps1"
 $runOnceScript = Join-Path $settingsDir "RunOneTime.ps1"
+$runAdminScript = Join-Path $settingsDir "RunAdmin.ps1"
 $stopScript = Join-Path $settingsDir "Stop.ps1"
 
 $loadEnvFunction = @'
@@ -513,6 +524,11 @@ $baseRun
 $baseRun
 & `$publishExe --mode once
 "@ | Set-Content -Encoding utf8 -Path $runOnceScript
+
+@"
+$baseRun
+& `$publishExe --mode admin --admin-port 5080
+"@ | Set-Content -Encoding utf8 -Path $runAdminScript
 
 @"
 `$installDir = `$PSScriptRoot

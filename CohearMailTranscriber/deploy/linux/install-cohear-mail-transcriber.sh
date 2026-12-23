@@ -86,6 +86,14 @@ esac
 MAIL_USERNAME="$(read_input "Mail Benutzername" "")"
 MAIL_PASSWORD="$(read_secret "Mail Passwort")"
 MAIL_FROM="$(read_input "MAIL_FROM" "$MAIL_USERNAME")"
+ALLOWED_SENDER_LIST="$(read_input "Zulässige FROM-Absender (komma-/semikolon-getrennt, leer = alle)" "")"
+KEYWORD="$(read_input "Erforderliches Keyword am Betreffanfang (leer = keines)" "")"
+RETURN_TO="$(read_input "Rückantwort (From, ReplyTo, Address)" "ReplyTo")"
+case "$RETURN_TO" in From|ReplyTo|Address|Static) ;; *) echo "Ungültiger RETURN_TO-Wert: $RETURN_TO" >&2; exit 1 ;; esac
+RETURN_TO_ADDRESS=""
+if [[ "$RETURN_TO" == "Address" || "$RETURN_TO" == "Static" ]]; then
+  RETURN_TO_ADDRESS="$(read_input "Statische Rückantwortadresse" "")"
+fi
 MODEL_NAME="$(read_input "Cohear Modell (nano oder 2b)" "nano")"
 case "$MODEL_NAME" in nano) COHEAR_MODEL_PATH="$SETTINGS_DIR/run/models/cohere-transcribe-2.0-nano" ;; 2b) COHEAR_MODEL_PATH="$SETTINGS_DIR/run/models/cohere-transcribe-2.0" ;; *) echo "Ungültiges Modell: $MODEL_NAME" >&2; exit 2 ;; esac
 MODEL_FOLDER="${MODEL_NAME/nano/cohere-transcribe-2.0-nano}"
@@ -210,6 +218,10 @@ SMTP_PORT=$SMTP_PORT
 SMTP_SECURITY=$SMTP_SECURITY
 MAIL_FROM=$MAIL_FROM
 MAIL_FROM_NAME=Audio-Transkription
+ALLOWED_SENDER_LIST=$ALLOWED_SENDER_LIST
+KEYWORD=$KEYWORD
+RETURN_TO=$RETURN_TO
+RETURN_TO_ADDRESS=$RETURN_TO_ADDRESS
 COHEAR_BINARY_LINUX=$COHEAR_BINARY
 COHEAR_MODEL_PATH_LINUX=$COHEAR_MODEL_PATH
 FFMPEG_BINARY_LINUX=$FFMPEG_BINARY
