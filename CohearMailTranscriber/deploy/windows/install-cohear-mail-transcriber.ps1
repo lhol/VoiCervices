@@ -119,6 +119,13 @@ $imapHost = Read-Value "IMAP Host" "imap.example.org"
 $imapPort = Read-Value "IMAP Port" "993"
 $smtpHost = Read-Value "SMTP Host" $imapHost
 $smtpPort = Read-Value "SMTP Port" "465"
+$smtpSecurityDefault = if ($smtpPort -eq "587") { "StartTls" } else { "SslOnConnect" }
+$smtpSecurity = Read-Value "SMTP TLS-Modus (SslOnConnect, StartTls, StartTlsWhenAvailable, Auto, None)" $smtpSecurityDefault
+$validSmtpSecurity = @("SslOnConnect", "StartTls", "StartTlsWhenAvailable", "Auto", "None", "STARTTLS")
+if ($smtpSecurity -notin $validSmtpSecurity) {
+    throw "Ungültiger SMTP TLS-Modus: $smtpSecurity"
+}
+if ($smtpSecurity -eq "STARTTLS") { $smtpSecurity = "StartTls" }
 $username = Read-Value "Mail Benutzername" ""
 $password = Read-Secret "Mail Passwort"
 $mailFrom = Read-Value "MAIL_FROM" $username
@@ -241,7 +248,7 @@ $encryptedPassword = "RSA4096:" + [Convert]::ToBase64String($cipher)
     "IMAP_FOLDER=INBOX",
     "SMTP_HOST=$smtpHost",
     "SMTP_PORT=$smtpPort",
-    "SMTP_SECURITY=SslOnConnect",
+    "SMTP_SECURITY=$smtpSecurity",
     "MAIL_FROM=$mailFrom",
     "MAIL_FROM_NAME=Audio-Transkription",
     "COHEAR_BINARY_WINDOWS=$cohearBinary",

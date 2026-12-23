@@ -72,6 +72,17 @@ IMAP_HOST="$(read_input "IMAP Host" "imap.example.org")"
 IMAP_PORT="$(read_input "IMAP Port" "993")"
 SMTP_HOST="$(read_input "SMTP Host" "$IMAP_HOST")"
 SMTP_PORT="$(read_input "SMTP Port" "465")"
+if [[ "$SMTP_PORT" == "587" ]]; then
+  SMTP_SECURITY_DEFAULT="StartTls"
+else
+  SMTP_SECURITY_DEFAULT="SslOnConnect"
+fi
+SMTP_SECURITY="$(read_input "SMTP TLS-Modus (SslOnConnect, StartTls, StartTlsWhenAvailable, Auto, None)" "$SMTP_SECURITY_DEFAULT")"
+case "$SMTP_SECURITY" in
+  SslOnConnect|StartTls|StartTlsWhenAvailable|Auto|None|STARTTLS) ;;
+  *) echo "Ungültiger SMTP TLS-Modus: $SMTP_SECURITY" >&2; exit 1 ;;
+esac
+[[ "$SMTP_SECURITY" == "STARTTLS" ]] && SMTP_SECURITY="StartTls"
 MAIL_USERNAME="$(read_input "Mail Benutzername" "")"
 MAIL_PASSWORD="$(read_secret "Mail Passwort")"
 MAIL_FROM="$(read_input "MAIL_FROM" "$MAIL_USERNAME")"
@@ -196,7 +207,7 @@ IMAP_SECURITY=SslOnConnect
 IMAP_FOLDER=INBOX
 SMTP_HOST=$SMTP_HOST
 SMTP_PORT=$SMTP_PORT
-SMTP_SECURITY=SslOnConnect
+SMTP_SECURITY=$SMTP_SECURITY
 MAIL_FROM=$MAIL_FROM
 MAIL_FROM_NAME=Audio-Transkription
 COHEAR_BINARY_LINUX=$COHEAR_BINARY

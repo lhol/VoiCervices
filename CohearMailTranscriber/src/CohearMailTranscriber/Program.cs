@@ -463,7 +463,22 @@ sealed record Settings(
         string Get(string n, string d) => Environment.GetEnvironmentVariable(n) ?? d;
         int Int(string n, int d) => int.TryParse(Environment.GetEnvironmentVariable(n), out var x) ? x : d;
         bool Bool(string n, bool d) => bool.TryParse(Environment.GetEnvironmentVariable(n), out var x) ? x : d;
-        SecureSocketOptions Sec(string n, SecureSocketOptions d) => Enum.TryParse<SecureSocketOptions>(Environment.GetEnvironmentVariable(n), true, out var x) ? x : d;
+        SecureSocketOptions Sec(string n, SecureSocketOptions d)
+        {
+            var value = Environment.GetEnvironmentVariable(n);
+            if (string.IsNullOrWhiteSpace(value)) return d;
+
+            value = value.Trim().Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal);
+            return value.ToUpperInvariant() switch
+            {
+                "SSLONCONNECT" => SecureSocketOptions.SslOnConnect,
+                "STARTTLS" => SecureSocketOptions.StartTls,
+                "STARTTLSWHENAVAILABLE" => SecureSocketOptions.StartTlsWhenAvailable,
+                "AUTO" => SecureSocketOptions.Auto,
+                "NONE" => SecureSocketOptions.None,
+                _ => Enum.TryParse<SecureSocketOptions>(value, true, out var x) ? x : d
+            };
+        }
 
         var isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
         var osLabel = isWindows ? "Windows" : "Linux";
