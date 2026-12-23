@@ -665,11 +665,21 @@ Import-CohearEnv `$mainEnv
 if ([string]::IsNullOrWhiteSpace(`$baseDir)) { `$baseDir = `$installDir }
 `$securityEnv = Join-Path `$installDir "CohearMailTransfer.security.env"
 `$dockerEnv = Join-Path `$installDir "CohearMailTranscriber.docker.env"
+if (-not (Test-Path `$securityEnv)) { throw "Security-ENV fehlt: `$securityEnv" }
+`$hostPrivateKey = [Environment]::GetEnvironmentVariable("COHEAR_SECURITY_PRIVATE_KEY_PATH", "Process")
+if (-not (Test-Path `$hostPrivateKey)) { throw "Private-Key fehlt: `$hostPrivateKey" }
 Get-Content `$mainEnv | ForEach-Object {
   if (`$_ -like 'COHEAR_SECURITY_PRIVATE_KEY_PATH=*') { 'COHEAR_SECURITY_PRIVATE_KEY_PATH=/run/secrets/cohear-mail-key.pem' }
   elseif (`$_ -like 'COHEAR_SECURITY_ENV_FILE=*') { 'COHEAR_SECURITY_ENV_FILE=/run/secrets/cohear-mail-security.env' }
   else { `$_ }
 } | Set-Content -Path `$dockerEnv -Encoding ascii
+@(
+  "COHEAR_BINARY=/opt/cohear/cohear",
+  "COHEAR_MODEL_PATH=/opt/cohear/models",
+  "FFMPEG_BINARY=/usr/bin/ffmpeg",
+  "WORK_DIR=/var/lib/cohear-mail/work",
+  "STATE_FILE=/var/lib/cohear-mail/state.json"
+) | Add-Content -Path `$dockerEnv -Encoding ascii
 `$workDir = [Environment]::GetEnvironmentVariable("WORK_DIR_WINDOWS", "Process")
 if ([string]::IsNullOrWhiteSpace(`$workDir)) { `$workDir = Join-Path `$installDir "work" }
 `$dockerLogFile = Join-Path `$workDir "cohear-mail-docker.log"
@@ -689,7 +699,7 @@ function Get-DockerEnvValue([string]`$Path, [string]`$Name) {
 if (`$useGpu) { `$composeArgs += @("-f", "compose.gpu.yaml") }
 `$env:COHEAR_HOST_MAIN_ENV = `$dockerEnv
 `$env:COHEAR_HOST_SECURITY_ENV = `$securityEnv
-`$env:COHEAR_HOST_SECURITY_KEY = [Environment]::GetEnvironmentVariable("COHEAR_SECURITY_PRIVATE_KEY_PATH", "Process")
+`$env:COHEAR_HOST_SECURITY_KEY = `$hostPrivateKey
 `$env:COHEAR_HOST_BINARY = [Environment]::GetEnvironmentVariable("COHEAR_BINARY_WINDOWS", "Process")
 `$env:COHEAR_HOST_MODELS = [Environment]::GetEnvironmentVariable("COHEAR_MODEL_PATH_WINDOWS", "Process")
 `$env:COHEAR_HOST_FFMPEG = [Environment]::GetEnvironmentVariable("FFMPEG_BINARY_WINDOWS", "Process")
