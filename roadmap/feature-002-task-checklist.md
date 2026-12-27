@@ -27,8 +27,8 @@
 - **Dependencies:** F002-T02
 
 ### F002-T04 - Implement GitHub Actions matrix builds
-- [ ] Add matrix for model-set x compute-mode.
-- [ ] Add build cache, artifact naming, and reproducibility controls.
+- [x] Add matrix for model-set x compute-mode.
+- [x] Add build cache, artifact naming, and reproducibility controls.
 - **Effort:** 2-3 days
 - **Dependencies:** F002-T03
 

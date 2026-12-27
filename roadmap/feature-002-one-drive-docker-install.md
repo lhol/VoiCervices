@@ -32,6 +32,15 @@ Provide a unified build/release pipeline plus local scripts that generate contai
    - authentication + signing strategy
    - immutable tags + release tagging
 
+## Workflow Trigger Policy
+
+- Image matrix builds are **manual only** and must use `workflow_dispatch`.
+- No `push`, `pull_request`, or scheduled trigger may start image builds automatically.
+- This supports two required operating modes:
+  1. feature/code releases without image publication;
+  2. image refresh runs caused by upstream base-package updates.
+- The manual workflow must accept operator-selected matrix scope and publish mode, so only required variants are built.
+
 ## Design Notes
 
 - `none(mapped)` images must run without bundled model weights and require explicit model volume mapping.

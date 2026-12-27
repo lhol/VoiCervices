@@ -25,6 +25,9 @@ param(
     [ValidateSet("true", "false")]
     [string]$Model2BApproved = "false",
 
+    [string]$CacheFrom = "",
+    [string]$CacheTo = "",
+
     [switch]$Push,
     [switch]$DryRun
 )
@@ -189,6 +192,14 @@ if ($ComputeMode -eq "cpu-gpu") {
     $dockerArgs += @("--build-arg", "CUDA_ARCHITECTURES=$cudaArch")
     $dockerArgs += @("--build-arg", "CUDA_DEVEL_IMAGE=$cudaDevel")
     $dockerArgs += @("--build-arg", "CUDA_RUNTIME_IMAGE=$cudaRuntime")
+}
+
+if (-not [string]::IsNullOrWhiteSpace($CacheFrom)) {
+    $dockerArgs += @("--cache-from", $CacheFrom)
+}
+
+if (-not [string]::IsNullOrWhiteSpace($CacheTo)) {
+    $dockerArgs += @("--cache-to", $CacheTo)
 }
 
 if ($Push) {

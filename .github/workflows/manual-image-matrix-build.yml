@@ -1,0 +1,212 @@
+name: Manual Image Matrix Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_set:
+        description: "Model set to build (mapped, nano, 2b, both, or all)"
+        required: true
+        default: "mapped"
+        type: choice
+        options:
+          - mapped
+          - nano
+          - 2b
+          - both
+          - all
+      compute_mode:
+        description: "Compute mode to build (cpu, cpu-gpu, or all)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - cpu
+          - cpu-gpu
+          - all
+      image_version:
+        description: "SemVer image version (major.minor.patch)"
+        required: true
+        default: "0.1.0"
+        type: string
+      image_repository:
+        description: "Image repository"
+        required: true
+        default: "ghcr.io/lhol/cohear-mail-transcriber"
+        type: string
+      push_images:
+        description: "Push images to registry"
+        required: true
+        default: false
+        type: boolean
+      model_nano_id:
+        description: "Required for nano/both (canonical model id)"
+        required: false
+        type: string
+      model_nano_revision:
+        description: "Required for nano/both (immutable revision)"
+        required: false
+        type: string
+      model_nano_sha256:
+        description: "Required for nano/both (64-char lowercase SHA-256)"
+        required: false
+        type: string
+      model_nano_license:
+        description: "Required for nano/both (SPDX or LicenseRef)"
+        required: false
+        type: string
+      model_nano_approved:
+        description: "Required for nano/both (true/false)"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      model_2b_id:
+        description: "Required for 2b/both (canonical model id)"
+        required: false
+        type: string
+      model_2b_revision:
+        description: "Required for 2b/both (immutable revision)"
+        required: false
+        type: string
+      model_2b_sha256:
+        description: "Required for 2b/both (64-char lowercase SHA-256)"
+        required: false
+        type: string
+      model_2b_license:
+        description: "Required for 2b/both (SPDX or LicenseRef)"
+        required: false
+        type: string
+      model_2b_approved:
+        description: "Required for 2b/both (true/false)"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+concurrency:
+  group: manual-image-matrix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.make-matrix.outputs.matrix }}
+    steps:
+      - name: Build matrix from inputs
+        id: make-matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          model_input="${{ github.event.inputs.model_set }}"
+          compute_input="${{ github.event.inputs.compute_mode }}"
+
+          if [[ "$model_input" == "all" ]]; then
+            model_sets=(mapped nano 2b both)
+          else
+            model_sets=("$model_input")
+          fi
+
+          if [[ "$compute_input" == "all" ]]; then
+            compute_modes=(cpu cpu-gpu)
+          else
+            compute_modes=("$compute_input")
+          fi
+
+          include='[]'
+          for model in "${model_sets[@]}"; do
+            for compute in "${compute_modes[@]}"; do
+              include="$(jq -c --arg m "$model" --arg c "$compute" '. + [{model_set:$m, compute_mode:$c}]' <<<"$include")"
+            done
+          done
+
+          matrix="$(jq -c --argjson include "$include" '{include:$include}' <<< '{}')"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  build-images:
+    needs: prepare-matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare-matrix.outputs.matrix) }}
+    env:
+      IMAGE_VERSION: ${{ github.event.inputs.image_version }}
+      IMAGE_REPOSITORY: ${{ github.event.inputs.image_repository }}
+      IMAGE_REVISION: ${{ github.sha }}
+      LICENSE_MANIFEST: THIRD_PARTY_NOTICES.md
+      MODEL_NANO_ID: ${{ github.event.inputs.model_nano_id }}
+      MODEL_NANO_REVISION: ${{ github.event.inputs.model_nano_revision }}
+      MODEL_NANO_SHA256: ${{ github.event.inputs.model_nano_sha256 }}
+      MODEL_NANO_LICENSE: ${{ github.event.inputs.model_nano_license }}
+      MODEL_NANO_APPROVED: ${{ github.event.inputs.model_nano_approved }}
+      MODEL_2B_ID: ${{ github.event.inputs.model_2b_id }}
+      MODEL_2B_REVISION: ${{ github.event.inputs.model_2b_revision }}
+      MODEL_2B_SHA256: ${{ github.event.inputs.model_2b_sha256 }}
+      MODEL_2B_LICENSE: ${{ github.event.inputs.model_2b_license }}
+      MODEL_2B_APPROVED: ${{ github.event.inputs.model_2b_approved }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR (only when pushing)
+        if: ${{ github.event.inputs.push_images == 'true' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build image variant
+        working-directory: VoiceContainer/cohere-transcribe-containers
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./scripts/image-build-linux.sh
+
+          cache_scope="f002-${{ matrix.model_set }}-${{ matrix.compute_mode }}"
+          args=(
+            --model-set "${{ matrix.model_set }}"
+            --compute-mode "${{ matrix.compute_mode }}"
+            --image-version "$IMAGE_VERSION"
+            --image-repository "$IMAGE_REPOSITORY"
+            --image-revision "$IMAGE_REVISION"
+            --license-manifest "$LICENSE_MANIFEST"
+            --cache-from "type=gha,scope=${cache_scope}"
+            --cache-to "type=gha,mode=max,scope=${cache_scope}"
+            --model-nano-id "$MODEL_NANO_ID"
+            --model-nano-revision "$MODEL_NANO_REVISION"
+            --model-nano-sha256 "$MODEL_NANO_SHA256"
+            --model-nano-license "$MODEL_NANO_LICENSE"
+            --model-nano-approved "$MODEL_NANO_APPROVED"
+            --model-2b-id "$MODEL_2B_ID"
+            --model-2b-revision "$MODEL_2B_REVISION"
+            --model-2b-sha256 "$MODEL_2B_SHA256"
+            --model-2b-license "$MODEL_2B_LICENSE"
+            --model-2b-approved "$MODEL_2B_APPROVED"
+          )
+
+          if [[ "${{ github.event.inputs.push_images }}" == "true" ]]; then
+            args+=(--push)
+          fi
+
+          ./scripts/image-build-linux.sh "${args[@]}"
+
+      - name: Upload build metadata artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-metadata-${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}
+          path: VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/build-metadata.json
+          if-no-files-found: error

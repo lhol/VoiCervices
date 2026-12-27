@@ -24,6 +24,8 @@ Options:
   --model-2b-sha256 <64-hex>
   --model-2b-license <spdx-or-licenseref>
   --model-2b-approved <true|false>      Default: false
+  --cache-from <cache-source>            Optional buildx cache source
+  --cache-to <cache-destination>         Optional buildx cache destination
   --push                                Push image instead of local load
   --dry-run                             Validate inputs and write metadata, no build
   --help                                Show this help
@@ -56,6 +58,8 @@ MODEL_2B_REVISION=""
 MODEL_2B_SHA256=""
 MODEL_2B_LICENSE=""
 MODEL_2B_APPROVED="false"
+CACHE_FROM=""
+CACHE_TO=""
 
 DRY_RUN="false"
 PUSH_IMAGE="false"
@@ -79,6 +83,8 @@ while [[ $# -gt 0 ]]; do
     --model-2b-sha256) MODEL_2B_SHA256="${2:-}"; shift 2 ;;
     --model-2b-license) MODEL_2B_LICENSE="${2:-}"; shift 2 ;;
     --model-2b-approved) MODEL_2B_APPROVED="${2:-}"; shift 2 ;;
+    --cache-from) CACHE_FROM="${2:-}"; shift 2 ;;
+    --cache-to) CACHE_TO="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN="true"; shift ;;
     --push) PUSH_IMAGE="true"; shift ;;
     --help|-h) usage; exit 0 ;;
@@ -240,6 +246,14 @@ if [[ "$COMPUTE_MODE" == "cpu-gpu" ]]; then
   build_cmd+=(--build-arg "CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES:-75}")
   build_cmd+=(--build-arg "CUDA_DEVEL_IMAGE=${CUDA_DEVEL_IMAGE:-nvidia/cuda:13.0.2-devel-ubuntu24.04}")
   build_cmd+=(--build-arg "CUDA_RUNTIME_IMAGE=${CUDA_RUNTIME_IMAGE:-nvidia/cuda:13.0.2-runtime-ubuntu24.04}")
+fi
+
+if [[ -n "$CACHE_FROM" ]]; then
+  build_cmd+=(--cache-from "$CACHE_FROM")
+fi
+
+if [[ -n "$CACHE_TO" ]]; then
+  build_cmd+=(--cache-to "$CACHE_TO")
 fi
 
 if [[ "$PUSH_IMAGE" == "true" ]]; then
