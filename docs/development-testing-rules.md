@@ -68,6 +68,13 @@ For any change that adds or modifies GitHub workflow files under `.github/workfl
 The script runs `actionlint` in Docker and, when `act` is installed locally, runs workflow dry-runs with `act`.
 Installing `act` is strongly recommended to validate workflow execution locally before pushing workflow changes.
 
+Quick `act` installation commands:
+
+- Windows (winget): `winget install nektos.act`
+- macOS (Homebrew): `brew install act`
+- Linux (Homebrew): `brew install act`
+- Linux (binary): download the latest release from `https://github.com/nektos/act/releases` and place `act` on `PATH`
+
 At this baseline the repository has no dedicated test project. Adding tests is a required work product for behavior changes as test coverage is introduced; do not report `dotnet test` as passing if no test project or tests were executed.
 
 ## Testing Policy
