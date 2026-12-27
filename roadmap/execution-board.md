@@ -27,7 +27,7 @@
 | F001-T07 | F001 | Complete license compliance package (MIT target) | SEC-LIC | S2 | F001-T06 | done | MIT project baseline added in `LICENSE`; concrete English compliance baseline in `docs/license-compliance.md`; direct dependency and component attribution baseline in `THIRD_PARTY_NOTICES.md`; transitive and model-specific verification remains a release gate |
 | F002-T01 | F002 | Finalize image variant taxonomy and naming | ENG-1 | S3 | F001-T07 | done | Canonical model-set/compute/OCI taxonomy, immutable tag grammar, compatibility matrix, GPU host requirements, and preflight contract recorded in `feature-002-one-drive-docker-install.md` |
 | F002-T02 | F002 | Create shared build metadata and manifests | ENG-1 | S3 | F002-T01 | done | Defined shared JSON build metadata, exact mapped/nano/2b/both inclusion gates, OCI/license labels, and image/release injection paths in `feature-002-one-drive-docker-install.md` |
-| F002-T03 | F002 | Implement local build scripts (Linux/macOS/Windows) | ENG-2 | S3 | F002-T02 | todo | Same CLI options on all platforms |
+| F002-T03 | F002 | Implement local build scripts (Linux/macOS/Windows) | ENG-2 | S3 | F002-T02 | done | Added `image-build-linux.sh`, `image-build-macos.sh`, and `image-build-windows.ps1` with aligned CLI, contract validation, metadata generation, and CPU/CPU-GPU build mode support |
 | F002-T04 | F002 | Implement GitHub Actions matrix builds | ENG-2 | S4 | F002-T03 | todo | Reproducible matrix builds |
 | F002-T05 | F002 | Add license packaging into images | SEC-LIC | S4 | F002-T02, F002-T04 | todo | License files inside image artifacts |
 | F002-T06 | F002 | Add public registry publication path | REL | S4 | F002-T04, F002-T05 | todo | Publish/signing/provenance approach |

@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  ./scripts/image-build-linux.sh [options]
+
+Options:
+  --model-set <mapped|nano|2b|both>     Default: mapped
+  --compute-mode <cpu|cpu-gpu>          Default: cpu
+  --image-version <semver>              Default: 0.1.0
+  --image-repository <repository>       Default: ghcr.io/lhol/cohear-mail-transcriber
+  --image-revision <git-sha>            Default: current HEAD
+  --license-manifest <path>             Default: licenses/manifest.json
+  --platforms <csv>                     Default: cpu=linux/amd64,linux/arm64; cpu-gpu=linux/amd64
+  --model-nano-id <id>
+  --model-nano-revision <rev>
+  --model-nano-sha256 <64-hex>
+  --model-nano-license <spdx-or-licenseref>
+  --model-nano-approved <true|false>    Default: false
+  --model-2b-id <id>
+  --model-2b-revision <rev>
+  --model-2b-sha256 <64-hex>
+  --model-2b-license <spdx-or-licenseref>
+  --model-2b-approved <true|false>      Default: false
+  --push                                Push image instead of local load
+  --dry-run                             Validate inputs and write metadata, no build
+  --help                                Show this help
+EOF
+}
+
+SEMVER_REGEX='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+SHA256_REGEX='^[a-f0-9]{64}$'
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$script_dir/.." && pwd)"
+project_root="$(cd "$repo_root/../.." && pwd)"
+
+MODEL_SET="mapped"
+COMPUTE_MODE="cpu"
+IMAGE_VERSION="0.1.0"
+IMAGE_REPOSITORY="ghcr.io/lhol/cohear-mail-transcriber"
+IMAGE_REVISION="$(git -C "$project_root" rev-parse HEAD)"
+LICENSE_MANIFEST="THIRD_PARTY_NOTICES.md"
+IMAGE_PLATFORMS=""
+
+MODEL_NANO_ID=""
+MODEL_NANO_REVISION=""
+MODEL_NANO_SHA256=""
+MODEL_NANO_LICENSE=""
+MODEL_NANO_APPROVED="false"
+
+MODEL_2B_ID=""
+MODEL_2B_REVISION=""
+MODEL_2B_SHA256=""
+MODEL_2B_LICENSE=""
+MODEL_2B_APPROVED="false"
+
+DRY_RUN="false"
+PUSH_IMAGE="false"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --model-set) MODEL_SET="${2:-}"; shift 2 ;;
+    --compute-mode) COMPUTE_MODE="${2:-}"; shift 2 ;;
+    --image-version) IMAGE_VERSION="${2:-}"; shift 2 ;;
+    --image-repository) IMAGE_REPOSITORY="${2:-}"; shift 2 ;;
+    --image-revision) IMAGE_REVISION="${2:-}"; shift 2 ;;
+    --license-manifest) LICENSE_MANIFEST="${2:-}"; shift 2 ;;
+    --platforms) IMAGE_PLATFORMS="${2:-}"; shift 2 ;;
+    --model-nano-id) MODEL_NANO_ID="${2:-}"; shift 2 ;;
+    --model-nano-revision) MODEL_NANO_REVISION="${2:-}"; shift 2 ;;
+    --model-nano-sha256) MODEL_NANO_SHA256="${2:-}"; shift 2 ;;
+    --model-nano-license) MODEL_NANO_LICENSE="${2:-}"; shift 2 ;;
+    --model-nano-approved) MODEL_NANO_APPROVED="${2:-}"; shift 2 ;;
+    --model-2b-id) MODEL_2B_ID="${2:-}"; shift 2 ;;
+    --model-2b-revision) MODEL_2B_REVISION="${2:-}"; shift 2 ;;
+    --model-2b-sha256) MODEL_2B_SHA256="${2:-}"; shift 2 ;;
+    --model-2b-license) MODEL_2B_LICENSE="${2:-}"; shift 2 ;;
+    --model-2b-approved) MODEL_2B_APPROVED="${2:-}"; shift 2 ;;
+    --dry-run) DRY_RUN="true"; shift ;;
+    --push) PUSH_IMAGE="true"; shift ;;
+    --help|-h) usage; exit 0 ;;
+    *) echo "Unknown argument: $1" >&2; usage; exit 2 ;;
+  esac
+done
+
+if [[ "$MODEL_SET" != "mapped" && "$MODEL_SET" != "nano" && "$MODEL_SET" != "2b" && "$MODEL_SET" != "both" ]]; then
+  echo "Invalid --model-set: $MODEL_SET" >&2
+  exit 2
+fi
+
+if [[ "$COMPUTE_MODE" != "cpu" && "$COMPUTE_MODE" != "cpu-gpu" ]]; then
+  echo "Invalid --compute-mode: $COMPUTE_MODE" >&2
+  exit 2
+fi
+
+if [[ ! "$IMAGE_VERSION" =~ $SEMVER_REGEX ]]; then
+  echo "Invalid --image-version (must be SemVer major.minor.patch): $IMAGE_VERSION" >&2
+  exit 2
+fi
+
+if [[ -z "$IMAGE_PLATFORMS" ]]; then
+  if [[ "$COMPUTE_MODE" == "cpu" ]]; then
+    IMAGE_PLATFORMS="linux/amd64,linux/arm64"
+  else
+    IMAGE_PLATFORMS="linux/amd64"
+  fi
+fi
+
+if [[ "$COMPUTE_MODE" == "cpu-gpu" && "$IMAGE_PLATFORMS" == *"linux/arm64"* ]]; then
+  echo "cpu-gpu builds cannot target linux/arm64 in F002 baseline." >&2
+  exit 2
+fi
+
+license_manifest_source="$project_root/$LICENSE_MANIFEST"
+if [[ ! -f "$license_manifest_source" ]]; then
+  echo "Missing required license manifest: $LICENSE_MANIFEST" >&2
+  exit 2
+fi
+
+require_model_fields() {
+  local id="$1" rev="$2" sha="$3" license="$4" approved="$5" label="$6"
+  if [[ "$approved" != "true" ]]; then
+    echo "$label requires approval flag set to true." >&2
+    exit 2
+  fi
+  if [[ -z "$id" || -z "$rev" || -z "$sha" || -z "$license" ]]; then
+    echo "$label requires id, revision, sha256, and license." >&2
+    exit 2
+  fi
+  if [[ ! "$sha" =~ $SHA256_REGEX ]]; then
+    echo "$label sha256 must be 64 lowercase hex characters." >&2
+    exit 2
+  fi
+}
+
+MODEL_IDS_JSON="[]"
+MODEL_INCLUSION="operator-mapped"
+MODEL_LICENSE_STATE="none-mapped"
+
+case "$MODEL_SET" in
+  mapped)
+    MODEL_INCLUSION="operator-mapped"
+    MODEL_LICENSE_STATE="none-mapped"
+    MODEL_IDS_JSON="[]"
+    ;;
+  nano)
+    require_model_fields "$MODEL_NANO_ID" "$MODEL_NANO_REVISION" "$MODEL_NANO_SHA256" "$MODEL_NANO_LICENSE" "$MODEL_NANO_APPROVED" "MODEL_SET=nano"
+    MODEL_INCLUSION="bundled-nano"
+    MODEL_LICENSE_STATE="verified-nano"
+    MODEL_IDS_JSON="[\"$MODEL_NANO_ID\"]"
+    ;;
+  2b)
+    require_model_fields "$MODEL_2B_ID" "$MODEL_2B_REVISION" "$MODEL_2B_SHA256" "$MODEL_2B_LICENSE" "$MODEL_2B_APPROVED" "MODEL_SET=2b"
+    MODEL_INCLUSION="bundled-2b"
+    MODEL_LICENSE_STATE="verified-2b"
+    MODEL_IDS_JSON="[\"$MODEL_2B_ID\"]"
+    ;;
+  both)
+    require_model_fields "$MODEL_NANO_ID" "$MODEL_NANO_REVISION" "$MODEL_NANO_SHA256" "$MODEL_NANO_LICENSE" "$MODEL_NANO_APPROVED" "MODEL_SET=both (nano)"
+    require_model_fields "$MODEL_2B_ID" "$MODEL_2B_REVISION" "$MODEL_2B_SHA256" "$MODEL_2B_LICENSE" "$MODEL_2B_APPROVED" "MODEL_SET=both (2b)"
+    MODEL_INCLUSION="bundled-both"
+    MODEL_LICENSE_STATE="verified-both"
+    MODEL_IDS_JSON="[\"$MODEL_NANO_ID\",\"$MODEL_2B_ID\"]"
+    ;;
+esac
+
+image_tag="${IMAGE_REPOSITORY}:${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+dist_dir="$repo_root/dist/${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+metadata_file="$dist_dir/build-metadata.json"
+mkdir -p "$dist_dir"
+
+platform_json="$(echo "$IMAGE_PLATFORMS" | awk -F',' '{printf "["; for(i=1;i<=NF;i++){gsub(/^ +| +$/,"",$i); printf "%s\"%s\"", (i==1?"":","), $i} printf "]"}')"
+primary_platform="${IMAGE_PLATFORMS%%,*}"
+
+cat > "$metadata_file" <<EOF
+{
+  "schema_version": "1",
+  "model_set": "$MODEL_SET",
+  "compute_mode": "$COMPUTE_MODE",
+  "image_version": "$IMAGE_VERSION",
+  "image_revision": "$IMAGE_REVISION",
+  "image_repository": "$IMAGE_REPOSITORY",
+  "platforms": $platform_json,
+  "model_inclusion": "$MODEL_INCLUSION",
+  "model_ids": $MODEL_IDS_JSON,
+  "license_manifest": "/licenses/manifest.json",
+  "image_tag": "$image_tag"
+}
+EOF
+
+echo "Wrote metadata: $metadata_file"
+
+if [[ "$DRY_RUN" == "true" ]]; then
+  echo "Dry run complete."
+  exit 0
+fi
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "docker command not found." >&2
+  exit 1
+fi
+
+dockerfile="$repo_root/cohear/Dockerfile"
+if [[ "$COMPUTE_MODE" == "cpu-gpu" ]]; then
+  dockerfile="$repo_root/cohear/Dockerfile.cuda"
+fi
+
+if [[ ! -f "$dockerfile" ]]; then
+  echo "Dockerfile not found: $dockerfile" >&2
+  exit 1
+fi
+
+build_context="$repo_root/cohear"
+declare -a build_cmd
+build_cmd=(
+  docker buildx build
+  --file "$dockerfile"
+  --platform "$primary_platform"
+  --tag "$image_tag"
+  --label "org.opencontainers.image.title=cohear-mail-transcriber"
+  --label "org.opencontainers.image.source=https://github.com/lhol/VoiCervices"
+  --label "org.opencontainers.image.version=$IMAGE_VERSION"
+  --label "org.opencontainers.image.revision=$IMAGE_REVISION"
+  --label "org.opencontainers.image.licenses=MIT"
+  --label "io.cohear.model-set=$MODEL_SET"
+  --label "io.cohear.compute-mode=$COMPUTE_MODE"
+  --label "io.cohear.platform=$primary_platform"
+  --label "io.cohear.app-license=MIT"
+  --label "io.cohear.third-party-license-manifest=/licenses/THIRD_PARTY_NOTICES.md"
+  --label "io.cohear.model-license-state=$MODEL_LICENSE_STATE"
+  --label "io.cohear.model-license-manifest=/licenses/models/manifest.json"
+  --label "io.cohear.license-manifest=/licenses/manifest.json"
+  --build-arg "COHEAR_REF=${COHEAR_REF:-master}"
+)
+
+if [[ "$COMPUTE_MODE" == "cpu-gpu" ]]; then
+  build_cmd+=(--build-arg "CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES:-75}")
+  build_cmd+=(--build-arg "CUDA_DEVEL_IMAGE=${CUDA_DEVEL_IMAGE:-nvidia/cuda:13.0.2-devel-ubuntu24.04}")
+  build_cmd+=(--build-arg "CUDA_RUNTIME_IMAGE=${CUDA_RUNTIME_IMAGE:-nvidia/cuda:13.0.2-runtime-ubuntu24.04}")
+fi
+
+if [[ "$PUSH_IMAGE" == "true" ]]; then
+  build_cmd+=(--push)
+else
+  build_cmd+=(--load)
+fi
+
+build_cmd+=("$build_context")
+
+echo "Building image: $image_tag"
+"${build_cmd[@]}"
+
+echo "Build completed: $image_tag"

@@ -1,0 +1,209 @@
+param(
+    [ValidateSet("mapped", "nano", "2b", "both")]
+    [string]$ModelSet = "mapped",
+
+    [ValidateSet("cpu", "cpu-gpu")]
+    [string]$ComputeMode = "cpu",
+
+    [string]$ImageVersion = "0.1.0",
+    [string]$ImageRepository = "ghcr.io/lhol/cohear-mail-transcriber",
+    [string]$ImageRevision = "",
+    [string]$LicenseManifest = "THIRD_PARTY_NOTICES.md",
+    [string]$Platforms = "",
+
+    [string]$ModelNanoId = "",
+    [string]$ModelNanoRevision = "",
+    [string]$ModelNanoSha256 = "",
+    [string]$ModelNanoLicense = "",
+    [ValidateSet("true", "false")]
+    [string]$ModelNanoApproved = "false",
+
+    [string]$Model2BId = "",
+    [string]$Model2BRevision = "",
+    [string]$Model2BSha256 = "",
+    [string]$Model2BLicense = "",
+    [ValidateSet("true", "false")]
+    [string]$Model2BApproved = "false",
+
+    [switch]$Push,
+    [switch]$DryRun
+)
+
+$ErrorActionPreference = "Stop"
+
+function Assert-SemVer([string]$Version) {
+    if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+        throw "Invalid ImageVersion '$Version'. Expected SemVer major.minor.patch."
+    }
+}
+
+function Assert-Sha256([string]$Digest, [string]$Label) {
+    if ($Digest -notmatch '^[a-f0-9]{64}$') {
+        throw "$Label must be a 64-character lowercase SHA-256 digest."
+    }
+}
+
+function Require-ModelFields(
+    [string]$Id,
+    [string]$Revision,
+    [string]$Sha256,
+    [string]$License,
+    [string]$Approved,
+    [string]$Label
+) {
+    if ($Approved -ne "true") {
+        throw "$Label requires approved=true."
+    }
+    if ([string]::IsNullOrWhiteSpace($Id) -or
+        [string]::IsNullOrWhiteSpace($Revision) -or
+        [string]::IsNullOrWhiteSpace($Sha256) -or
+        [string]::IsNullOrWhiteSpace($License)) {
+        throw "$Label requires id, revision, sha256, and license."
+    }
+    Assert-Sha256 -Digest $Sha256 -Label $Label
+}
+
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repoRoot = (Resolve-Path (Join-Path $scriptDir "..")).Path
+$projectRoot = (Resolve-Path (Join-Path $repoRoot "..\..")).Path
+
+if ([string]::IsNullOrWhiteSpace($ImageRevision)) {
+    $ImageRevision = (git -C $projectRoot rev-parse HEAD).Trim()
+}
+
+Assert-SemVer -Version $ImageVersion
+
+if ([string]::IsNullOrWhiteSpace($Platforms)) {
+    if ($ComputeMode -eq "cpu") {
+        $Platforms = "linux/amd64,linux/arm64"
+    }
+    else {
+        $Platforms = "linux/amd64"
+    }
+}
+
+if ($ComputeMode -eq "cpu-gpu" -and $Platforms -like "*linux/arm64*") {
+    throw "cpu-gpu builds cannot target linux/arm64 in F002 baseline."
+}
+
+$licenseManifestPath = Join-Path $projectRoot $LicenseManifest
+if (-not (Test-Path -Path $licenseManifestPath -PathType Leaf)) {
+    throw "Missing required license manifest: $LicenseManifest"
+}
+
+$modelInclusion = "operator-mapped"
+$modelLicenseState = "none-mapped"
+$modelIds = @()
+
+switch ($ModelSet) {
+    "mapped" {
+        $modelInclusion = "operator-mapped"
+        $modelLicenseState = "none-mapped"
+        $modelIds = @()
+    }
+    "nano" {
+        Require-ModelFields -Id $ModelNanoId -Revision $ModelNanoRevision -Sha256 $ModelNanoSha256 -License $ModelNanoLicense -Approved $ModelNanoApproved -Label "MODEL_SET=nano"
+        $modelInclusion = "bundled-nano"
+        $modelLicenseState = "verified-nano"
+        $modelIds = @($ModelNanoId)
+    }
+    "2b" {
+        Require-ModelFields -Id $Model2BId -Revision $Model2BRevision -Sha256 $Model2BSha256 -License $Model2BLicense -Approved $Model2BApproved -Label "MODEL_SET=2b"
+        $modelInclusion = "bundled-2b"
+        $modelLicenseState = "verified-2b"
+        $modelIds = @($Model2BId)
+    }
+    "both" {
+        Require-ModelFields -Id $ModelNanoId -Revision $ModelNanoRevision -Sha256 $ModelNanoSha256 -License $ModelNanoLicense -Approved $ModelNanoApproved -Label "MODEL_SET=both(nano)"
+        Require-ModelFields -Id $Model2BId -Revision $Model2BRevision -Sha256 $Model2BSha256 -License $Model2BLicense -Approved $Model2BApproved -Label "MODEL_SET=both(2b)"
+        $modelInclusion = "bundled-both"
+        $modelLicenseState = "verified-both"
+        $modelIds = @($ModelNanoId, $Model2BId)
+    }
+}
+
+$imageTag = "${ImageRepository}:$ModelSet-$ComputeMode-v$ImageVersion"
+$distDir = Join-Path $repoRoot "dist\$ModelSet-$ComputeMode-v$ImageVersion"
+$metadataFile = Join-Path $distDir "build-metadata.json"
+New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+$platformList = $Platforms.Split(",") | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" }
+$primaryPlatform = $platformList[0]
+
+$metadata = [ordered]@{
+    schema_version   = "1"
+    model_set        = $ModelSet
+    compute_mode     = $ComputeMode
+    image_version    = $ImageVersion
+    image_revision   = $ImageRevision
+    image_repository = $ImageRepository
+    platforms        = $platformList
+    model_inclusion  = $modelInclusion
+    model_ids        = $modelIds
+    license_manifest = "/licenses/manifest.json"
+    image_tag        = $imageTag
+}
+
+$metadata | ConvertTo-Json -Depth 8 | Set-Content -Path $metadataFile -Encoding UTF8
+Write-Host "Wrote metadata: $metadataFile"
+
+if ($DryRun) {
+    Write-Host "Dry run complete."
+    exit 0
+}
+
+$dockerFile = Join-Path $repoRoot "cohear\Dockerfile"
+if ($ComputeMode -eq "cpu-gpu") {
+    $dockerFile = Join-Path $repoRoot "cohear\Dockerfile.cuda"
+}
+
+$buildContext = Join-Path $repoRoot "cohear"
+
+$cohearRef = if ([string]::IsNullOrWhiteSpace($env:COHEAR_REF)) { "master" } else { $env:COHEAR_REF }
+
+$dockerArgs = @(
+    "buildx", "build",
+    "--file", $dockerFile,
+    "--platform", $primaryPlatform,
+    "--tag", $imageTag,
+    "--label", "org.opencontainers.image.title=cohear-mail-transcriber",
+    "--label", "org.opencontainers.image.source=https://github.com/lhol/VoiCervices",
+    "--label", "org.opencontainers.image.version=$ImageVersion",
+    "--label", "org.opencontainers.image.revision=$ImageRevision",
+    "--label", "org.opencontainers.image.licenses=MIT",
+    "--label", "io.cohear.model-set=$ModelSet",
+    "--label", "io.cohear.compute-mode=$ComputeMode",
+    "--label", "io.cohear.platform=$primaryPlatform",
+    "--label", "io.cohear.app-license=MIT",
+    "--label", "io.cohear.third-party-license-manifest=/licenses/THIRD_PARTY_NOTICES.md",
+    "--label", "io.cohear.model-license-state=$modelLicenseState",
+    "--label", "io.cohear.model-license-manifest=/licenses/models/manifest.json",
+    "--label", "io.cohear.license-manifest=/licenses/manifest.json",
+    "--build-arg", "COHEAR_REF=$cohearRef"
+)
+
+if ($ComputeMode -eq "cpu-gpu") {
+    $cudaArch = if ([string]::IsNullOrWhiteSpace($env:CUDA_ARCHITECTURES)) { "75" } else { $env:CUDA_ARCHITECTURES }
+    $cudaDevel = if ([string]::IsNullOrWhiteSpace($env:CUDA_DEVEL_IMAGE)) { "nvidia/cuda:13.0.2-devel-ubuntu24.04" } else { $env:CUDA_DEVEL_IMAGE }
+    $cudaRuntime = if ([string]::IsNullOrWhiteSpace($env:CUDA_RUNTIME_IMAGE)) { "nvidia/cuda:13.0.2-runtime-ubuntu24.04" } else { $env:CUDA_RUNTIME_IMAGE }
+    $dockerArgs += @("--build-arg", "CUDA_ARCHITECTURES=$cudaArch")
+    $dockerArgs += @("--build-arg", "CUDA_DEVEL_IMAGE=$cudaDevel")
+    $dockerArgs += @("--build-arg", "CUDA_RUNTIME_IMAGE=$cudaRuntime")
+}
+
+if ($Push) {
+    $dockerArgs += "--push"
+}
+else {
+    $dockerArgs += "--load"
+}
+
+$dockerArgs += $buildContext
+
+Write-Host "Building image: $imageTag"
+& docker @dockerArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "Docker build failed with exit code $LASTEXITCODE."
+}
+
+Write-Host "Build completed: $imageTag"

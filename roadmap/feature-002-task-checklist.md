@@ -21,8 +21,8 @@
 - **Dependencies:** F002-T01
 
 ### F002-T03 - Implement local build scripts (Linux/macOS/Windows)
-- [ ] Add cross-platform scripts with same CLI arguments.
-- [ ] Support CPU and CPU/GPU build modes.
+- [x] Add cross-platform scripts with same CLI arguments.
+- [x] Support CPU and CPU/GPU build modes.
 - **Effort:** 2-3 days
 - **Dependencies:** F002-T02
 

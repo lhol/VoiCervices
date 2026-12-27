@@ -40,6 +40,45 @@ Beide Wrapper stellen `POST /v1/audio/transcriptions` bereit.
 
 `cohear/Dockerfile.cuda` und `cohear/docker-compose.gpu.yml` ergänzen einen NVIDIA-CUDA-Container. `benchmark/benchmark.sh` vergleicht die beiden Backends, CPU/GPU, Nano/2B und die gewählten Genauigkeitsprofile. Details stehen in `benchmark/README.md`.
 
+## Lokale Image-Build-Skripte (F002)
+
+Unter `scripts/` liegen drei gleich aufgebaute Build-Skripte:
+
+- `scripts/image-build-linux.sh`
+- `scripts/image-build-macos.sh`
+- `scripts/image-build-windows.ps1`
+
+Gemeinsame Kernparameter:
+
+- `model-set`: `mapped|nano|2b|both`
+- `compute-mode`: `cpu|cpu-gpu`
+- `image-version`: SemVer (`major.minor.patch`)
+- `image-repository`: Ziel-Repository
+
+Die Skripte erzeugen zusätzlich ein Build-Metadaten-Artifact unter:
+
+`dist/<model-set>-<compute-mode>-v<image-version>/build-metadata.json`
+
+Beispiel (Linux/macOS):
+
+```bash
+./scripts/image-build-linux.sh \
+  --model-set mapped \
+  --compute-mode cpu \
+  --image-version 0.1.0 \
+  --dry-run
+```
+
+Beispiel (Windows PowerShell):
+
+```powershell
+.\scripts\image-build-windows.ps1 `
+  -ModelSet mapped `
+  -ComputeMode cpu `
+  -ImageVersion 0.1.0 `
+  -DryRun
+```
+
 ## Virtual-RZ-Betrieb und GPU-Benchmark
 
 Eine konkrete Installations- und Betriebsanleitung befindet sich in `RZ-BETRIEB.md`.
