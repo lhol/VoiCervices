@@ -3,7 +3,7 @@
 Date: 2026-12-27  
 Scope: End-to-end validation for Feature 002 task F002-T07.
 
-## Validation Matrix
+## Validation Matrix (Current)
 
 | Area | Result | Evidence |
 |---|---|---|
@@ -11,23 +11,34 @@ Scope: End-to-end validation for Feature 002 task F002-T07.
 | Linux matrix dry-run across all model-set x compute-mode combinations | PASS | `--dry-run` succeeded for `mapped|nano|2b|both` × `cpu|cpu-gpu` with required model inputs |
 | Windows script dry-run | PASS | `image-build-windows.ps1 -DryRun` for representative variants (`mapped/cpu`, `both/cpu-gpu`) |
 | Manual CI workflow contract checks | PASS | Workflow remains `workflow_dispatch` only and enforces publish mode rules |
-| Real local image build and startup smoke test (`mapped/cpu`) | FAIL (blocked) | Build failed compiling upstream `cohear` in `cohear/Dockerfile.release` |
-| Registry publish dry-run against target open registry | BLOCKED | Cannot validate publish path until successful image build artifact exists |
+| Real local image build and startup smoke test (`mapped/cpu`) | PASS | Built `ghcr.io/lhol/cohear-mail-transcriber:mapped-cpu-v0.1.4` and verified `/health` returns HTTP 200 |
+| Registry publish dry-run against target open registry | PENDING MANUAL RUN | Requires manual `workflow_dispatch` run in GitHub with `push_images=true` to validate registry-path behavior in target environment |
 
-## Blocking Failure Details
+## Resolved Build Blocker
 
-During real local build of `ghcr.io/lhol/cohear-mail-transcriber:mapped-cpu-v0.1.3`, the build failed in the upstream C++ compilation stage:
+The previous local build blocker was resolved by updating the `cohear` release build stage toolchain:
+
+- CPU release build stage now uses Ubuntu 24.04 in [Dockerfile.release](../VoiceContainer/cohere-transcribe-containers/cohear/Dockerfile.release).
+- The same base alignment was applied to [Dockerfile](../VoiceContainer/cohere-transcribe-containers/cohear/Dockerfile).
+
+Before fix, build failed with:
 
 - `fatal error: format: No such file or directory`
 - `'contains' is not a member of 'std::ranges'`
 
-The failing step is the `cohear` build within [Dockerfile.release](../VoiceContainer/cohere-transcribe-containers/cohear/Dockerfile.release), currently based on Debian Bookworm toolchain (`g++-12`).
+After fix, the image build and runtime startup check passed.
 
-## Impact
+## Current Status
 
-- F002-T07 cannot be marked complete.
-- F003 tasks that depend on validated image build/publish flow remain gated by this blocker.
+- Local validation requirements are satisfied.
+- The remaining F002-T07 gap is an intentional manual CI/public-registry verification run, consistent with the manual-only workflow policy.
 
-## Recommended Next Step
+## Required Manual Completion Step
 
-Create and execute a follow-up fix task to align the container build toolchain with upstream `cohear` C++ requirements, then rerun this report's full validation sequence.
+Run `.github/workflows/manual-image-matrix-build.yml` in GitHub Actions with:
+
+- `model_set=all`
+- `compute_mode=all`
+- `push_images=true` for a controlled registry dry-run/verification window
+
+Then attach resulting artifacts and execution evidence to this report and close F002-T07.
