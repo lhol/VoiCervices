@@ -1,0 +1,262 @@
+name: manual-cohear-mail-image-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_set:
+        description: "Model set selector"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - mapped
+          - nano
+          - 2b
+          - both
+      compute_mode:
+        description: "Compute mode selector"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - cpu
+          - cpu-gpu
+      image_version:
+        description: "Image semantic version (major.minor.patch)"
+        required: true
+        default: "0.1.0"
+        type: string
+      image_repository:
+        description: "Container image repository"
+        required: true
+        default: "ghcr.io/lhol/cohear-mail-transcriber-app"
+        type: string
+      push_images:
+        description: "Push images to registry"
+        required: true
+        default: false
+        type: boolean
+      publish_mode:
+        description: "Publishing rule"
+        required: true
+        default: "manual"
+        type: choice
+        options:
+          - manual
+          - tagged-release
+      cohear_base_image_repository:
+        description: "Shared cohear base-image repository used by the app image"
+        required: false
+        default: "ghcr.io/lhol/cohear-mail-transcriber"
+        type: string
+      generate_sbom:
+        description: "Generate SBOM using docker buildx imagetools inspect"
+        required: true
+        default: false
+        type: boolean
+      generate_provenance:
+        description: "Generate provenance attestation (requires push_images=true)"
+        required: true
+        default: false
+        type: boolean
+      sign_images:
+        description: "Sign images with cosign if available (requires push_images=true)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.compute.outputs.matrix }}
+    steps:
+      - name: Build matrix from inputs
+        id: compute
+        env:
+          MODEL_SET: ${{ github.event.inputs.model_set }}
+          COMPUTE_MODE: ${{ github.event.inputs.compute_mode }}
+        run: |
+          set -euo pipefail
+
+          expand_model_sets() {
+            case "$MODEL_SET" in
+              all) echo "mapped nano 2b both" ;;
+              mapped|nano|2b|both) echo "$MODEL_SET" ;;
+              *) echo "Invalid model_set '$MODEL_SET'" >&2; exit 2 ;;
+            esac
+          }
+
+          expand_compute_modes() {
+            case "$COMPUTE_MODE" in
+              all) echo "cpu cpu-gpu" ;;
+              cpu|cpu-gpu) echo "$COMPUTE_MODE" ;;
+              *) echo "Invalid compute_mode '$COMPUTE_MODE'" >&2; exit 2 ;;
+            esac
+          }
+
+          rows=()
+          for m in $(expand_model_sets); do
+            for c in $(expand_compute_modes); do
+              if [[ "$c" == "cpu-gpu" ]]; then
+                platform="linux/amd64"
+              else
+                platform="linux/amd64,linux/arm64"
+              fi
+              rows+=("{\"model_set\":\"$m\",\"compute_mode\":\"$c\",\"platforms\":\"$platform\"}")
+            done
+          done
+
+          json=$(printf '%s\n' "${rows[@]}" | jq -s '.')
+          echo "matrix=$json" >> "$GITHUB_OUTPUT"
+
+  build:
+    runs-on: ubuntu-latest
+    needs: matrix
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.matrix.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate tagged-release mode
+        env:
+          PUBLISH_MODE: ${{ github.event.inputs.publish_mode }}
+          IMAGE_VERSION: ${{ github.event.inputs.image_version }}
+        run: |
+          set -euo pipefail
+          if [[ "$PUBLISH_MODE" == "tagged-release" ]]; then
+            if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+              echo "tagged-release mode requires a tag ref" >&2
+              exit 2
+            fi
+            expected="v${IMAGE_VERSION}"
+            if [[ "${GITHUB_REF_NAME}" != "$expected" ]]; then
+              echo "tagged-release mode requires tag ${expected}; got ${GITHUB_REF_NAME}" >&2
+              exit 2
+            fi
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: ${{ github.event.inputs.push_images == 'true' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build image variant
+        shell: bash
+        env:
+          MODEL_SET: ${{ matrix.model_set }}
+          COMPUTE_MODE: ${{ matrix.compute_mode }}
+          PLATFORMS: ${{ matrix.platforms }}
+          IMAGE_VERSION: ${{ github.event.inputs.image_version }}
+          IMAGE_REPOSITORY: ${{ github.event.inputs.image_repository }}
+          PUSH_IMAGES: ${{ github.event.inputs.push_images }}
+          COHEAR_BASE_IMAGE_REPOSITORY: ${{ github.event.inputs.cohear_base_image_repository }}
+        run: |
+          set -euo pipefail
+          chmod +x CohearMailTranscriber/scripts/image-build-linux.sh
+
+          push_flag=()
+          if [[ "$PUSH_IMAGES" == "true" ]]; then
+            push_flag+=(--push)
+          fi
+
+          cohear_base_image="${COHEAR_BASE_IMAGE_REPOSITORY}:${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+
+          CohearMailTranscriber/scripts/image-build-linux.sh \
+            --model-set "$MODEL_SET" \
+            --compute-mode "$COMPUTE_MODE" \
+            --image-version "$IMAGE_VERSION" \
+            --image-repository "$IMAGE_REPOSITORY" \
+            --image-revision "$GITHUB_SHA" \
+            --platforms "$PLATFORMS" \
+            --cohear-base-image "$cohear_base_image" \
+            --cache-from "type=gha,scope=cohear-mail-${MODEL_SET}-${COMPUTE_MODE}" \
+            --cache-to "type=gha,mode=max,scope=cohear-mail-${MODEL_SET}-${COMPUTE_MODE}" \
+            "${push_flag[@]}"
+
+      - name: Generate optional SBOM artifact
+        if: ${{ github.event.inputs.generate_sbom == 'true' }}
+        shell: bash
+        env:
+          MODEL_SET: ${{ matrix.model_set }}
+          COMPUTE_MODE: ${{ matrix.compute_mode }}
+          IMAGE_VERSION: ${{ github.event.inputs.image_version }}
+          IMAGE_REPOSITORY: ${{ github.event.inputs.image_repository }}
+        run: |
+          set -euo pipefail
+          image_ref="${IMAGE_REPOSITORY}:${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+          dist_dir="CohearMailTranscriber/dist/${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+          mkdir -p "$dist_dir"
+          docker buildx imagetools inspect "$image_ref" --format '{{json .}}' > "$dist_dir/sbom.spdx.json" || true
+
+      - name: Generate optional provenance placeholder
+        if: ${{ github.event.inputs.generate_provenance == 'true' }}
+        shell: bash
+        env:
+          MODEL_SET: ${{ matrix.model_set }}
+          COMPUTE_MODE: ${{ matrix.compute_mode }}
+          IMAGE_VERSION: ${{ github.event.inputs.image_version }}
+          IMAGE_REPOSITORY: ${{ github.event.inputs.image_repository }}
+          PUSH_IMAGES: ${{ github.event.inputs.push_images }}
+        run: |
+          set -euo pipefail
+          dist_dir="CohearMailTranscriber/dist/${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+          mkdir -p "$dist_dir"
+          if [[ "$PUSH_IMAGES" != "true" ]]; then
+            echo "generate_provenance requires push_images=true" >&2
+            exit 2
+          fi
+          image_ref="${IMAGE_REPOSITORY}:${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+          printf '{"image":"%s","status":"provenance-placeholder"}\n' "$image_ref" > "$dist_dir/provenance.json"
+
+      - name: Optional image signing (cosign)
+        if: ${{ github.event.inputs.sign_images == 'true' }}
+        shell: bash
+        env:
+          MODEL_SET: ${{ matrix.model_set }}
+          COMPUTE_MODE: ${{ matrix.compute_mode }}
+          IMAGE_VERSION: ${{ github.event.inputs.image_version }}
+          IMAGE_REPOSITORY: ${{ github.event.inputs.image_repository }}
+          PUSH_IMAGES: ${{ github.event.inputs.push_images }}
+        run: |
+          set -euo pipefail
+          if [[ "$PUSH_IMAGES" != "true" ]]; then
+            echo "sign_images requires push_images=true" >&2
+            exit 2
+          fi
+          if ! command -v cosign >/dev/null 2>&1; then
+            echo "cosign not installed on runner; skipping signing." >&2
+            exit 0
+          fi
+          image_ref="${IMAGE_REPOSITORY}:${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+          cosign sign --yes "$image_ref"
+
+      - name: Upload variant artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cohear-mail-${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}
+          path: |
+            CohearMailTranscriber/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/build-metadata.json
+            CohearMailTranscriber/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/buildx-metadata.json
+            CohearMailTranscriber/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/image-digest.txt
+            CohearMailTranscriber/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/sbom.spdx.json
+            CohearMailTranscriber/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/provenance.json
+            CohearMailTranscriber/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/licenses/manifest.json
+            CohearMailTranscriber/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/licenses/models/manifest.json
+            CohearMailTranscriber/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/licenses/THIRD_PARTY_NOTICES.md

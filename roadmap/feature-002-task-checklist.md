@@ -52,6 +52,47 @@
 - **Effort:** 1-2 days
 - **Dependencies:** F002-T06
 
+### F002-T08 - Extend image build flow to CohearMailTranscriber
+- [x] Add manual local build scripts for Linux/macOS/Windows.
+- [x] Add manual-only GitHub Actions matrix workflow for CohearMailTranscriber image variants.
+- [x] Document build/publish usage and shared Cohear image reference strategy.
+- **Effort:** 1-2 days
+- **Dependencies:** F002-T06
+
+### F002-T09 - Move CohearMailTranscriber to shared Cohear base images
+- [x] Build app images from variant-matched shared Cohear base images (CPU/CUDA × model-set).
+- [x] Pass base-image references through local scripts and manual workflow inputs.
+- [x] Document base-image composition and tagging contract for release execution.
+- **Effort:** 1 day
+- **Dependencies:** F002-T08
+
+### F002-T10 - Add automated image refresh signals
+- [x] Add scheduled/manual Trivy workflow for rebuild-relevant HIGH/CRITICAL CVEs.
+- [x] Add Renovate config for Dockerfile base image and GitHub Actions updates.
+- [x] Document the security-driven rebuild signal flow.
+- **Effort:** 0.5-1 day
+- **Dependencies:** F002-T09
+
+### F002-T11 - Convert cohere API images to base-image composition
+- [x] Add dedicated base and API release Dockerfiles for CPU and CUDA variants.
+- [x] Extend image build scripts/workflow with `image_kind=base|api` and base-image reference wiring.
+- [x] Publish execution runbook with filled workflow inputs and release order.
+- **Effort:** 1 day
+- **Dependencies:** F002-T10
+
+### F002-T12 - Pin release model metadata values
+- [x] Resolve exact model ids, revisions, license values, and SHA-256 digests for nano and 2b.
+- [x] Fill workflow runbook inputs with validated values for `model_set=all`.
+- **Effort:** 0.5 day
+- **Dependencies:** F002-T11
+
+### F002-T13 - Pre-release execution check
+- [x] Verify workflow trigger policy (manual build workflows, scheduled security check workflow).
+- [x] Validate script syntax and dry-run argument sets for base, api, and app image paths.
+- [x] Confirm runbook contains pinned `model_*` workflow input values.
+- **Effort:** 0.25 day
+- **Dependencies:** F002-T12
+
 ## Exit Criteria
 
 - [ ] All required image variants are reproducible locally and in CI.

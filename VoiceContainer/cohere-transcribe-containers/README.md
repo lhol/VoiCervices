@@ -50,6 +50,7 @@ Unter `scripts/` liegen drei gleich aufgebaute Build-Skripte:
 
 Gemeinsame Kernparameter:
 
+- `image-kind`: `base|api` (default: `base`)
 - `model-set`: `mapped|nano|2b|both`
 - `compute-mode`: `cpu|cpu-gpu`
 - `image-version`: SemVer (`major.minor.patch`)
@@ -63,6 +64,7 @@ Beispiel (Linux/macOS):
 
 ```bash
 ./scripts/image-build-linux.sh \
+  --image-kind base \
   --model-set mapped \
   --compute-mode cpu \
   --image-version 0.1.0 \
@@ -73,6 +75,7 @@ Beispiel (Windows PowerShell):
 
 ```powershell
 .\scripts\image-build-windows.ps1 `
+  -ImageKind base `
   -ModelSet mapped `
   -ComputeMode cpu `
   -ImageVersion 0.1.0 `

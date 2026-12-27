@@ -1,4 +1,7 @@
 param(
+    [ValidateSet("base", "api")]
+    [string]$ImageKind = "base",
+
     [ValidateSet("mapped", "nano", "2b", "both")]
     [string]$ModelSet = "mapped",
 
@@ -27,6 +30,7 @@ param(
 
     [string]$CacheFrom = "",
     [string]$CacheTo = "",
+    [string]$CohearBaseImage = "",
 
     [switch]$Push,
     [switch]$DryRun
@@ -147,6 +151,7 @@ $primaryPlatform = $platformList[0]
 
 $metadata = [ordered]@{
     schema_version   = "1"
+    image_kind       = $ImageKind
     model_set        = $ModelSet
     compute_mode     = $ComputeMode
     image_version    = $ImageVersion
@@ -155,8 +160,14 @@ $metadata = [ordered]@{
     platforms        = $platformList
     model_inclusion  = $modelInclusion
     model_ids        = $modelIds
+    cohear_base_image = $CohearBaseImage
     license_manifest = "/licenses/manifest.json"
     image_tag        = $imageTag
+}
+
+if ($ImageKind -eq "api" -and [string]::IsNullOrWhiteSpace($CohearBaseImage)) {
+    $CohearBaseImage = "ghcr.io/lhol/cohear-mail-transcriber:$ModelSet-$ComputeMode-v$ImageVersion"
+    $metadata.cohear_base_image = $CohearBaseImage
 }
 
 $metadata | ConvertTo-Json -Depth 8 | Set-Content -Path $metadataFile -Encoding UTF8
@@ -242,9 +253,15 @@ if ($DryRun) {
     exit 0
 }
 
-$dockerFile = Join-Path $repoRoot "cohear\Dockerfile.release"
+$dockerFile = Join-Path $repoRoot "cohear\Dockerfile.base.release"
 if ($ComputeMode -eq "cpu-gpu") {
-    $dockerFile = Join-Path $repoRoot "cohear\Dockerfile.cuda.release"
+    $dockerFile = Join-Path $repoRoot "cohear\Dockerfile.base.cuda.release"
+}
+if ($ImageKind -eq "api") {
+    $dockerFile = Join-Path $repoRoot "cohear\Dockerfile.api.release"
+    if ($ComputeMode -eq "cpu-gpu") {
+        $dockerFile = Join-Path $repoRoot "cohear\Dockerfile.api.cuda.release"
+    }
 }
 
 $buildContext = Join-Path $repoRoot "cohear"
@@ -267,6 +284,7 @@ $dockerArgs = @(
     "--label", "org.opencontainers.image.licenses=MIT",
     "--label", "io.cohear.model-set=$ModelSet",
     "--label", "io.cohear.compute-mode=$ComputeMode",
+    "--label", "io.cohear.image-kind=$ImageKind",
     "--label", "io.cohear.platform=$primaryPlatform",
     "--label", "io.cohear.app-license=MIT",
     "--label", "io.cohear.third-party-license-manifest=/licenses/THIRD_PARTY_NOTICES.md",
@@ -275,6 +293,11 @@ $dockerArgs = @(
     "--label", "io.cohear.license-manifest=/licenses/manifest.json",
     "--build-arg", "COHEAR_REF=$cohearRef"
 )
+
+if ($ImageKind -eq "api") {
+    $dockerArgs += @("--build-arg", "COHEAR_BASE_IMAGE=$CohearBaseImage")
+    $dockerArgs += @("--label", "io.cohear.base-image=$CohearBaseImage")
+}
 
 if ($ComputeMode -eq "cpu-gpu") {
     $cudaArch = if ([string]::IsNullOrWhiteSpace($env:CUDA_ARCHITECTURES)) { "75" } else { $env:CUDA_ARCHITECTURES }

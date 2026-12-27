@@ -7,6 +7,7 @@ Usage:
   ./scripts/image-build-linux.sh [options]
 
 Options:
+  --image-kind <base|api>               Default: base
   --model-set <mapped|nano|2b|both>     Default: mapped
   --compute-mode <cpu|cpu-gpu>          Default: cpu
   --image-version <semver>              Default: 0.1.0
@@ -26,6 +27,7 @@ Options:
   --model-2b-approved <true|false>      Default: false
   --cache-from <cache-source>            Optional buildx cache source
   --cache-to <cache-destination>         Optional buildx cache destination
+  --cohear-base-image <image-ref>        Required for --image-kind api (or inferred)
   --push                                Push image instead of local load
   --dry-run                             Validate inputs and write metadata, no build
   --help                                Show this help
@@ -41,11 +43,13 @@ project_root="$(cd "$repo_root/../.." && pwd)"
 
 MODEL_SET="mapped"
 COMPUTE_MODE="cpu"
+IMAGE_KIND="base"
 IMAGE_VERSION="0.1.0"
 IMAGE_REPOSITORY="ghcr.io/lhol/cohear-mail-transcriber"
 IMAGE_REVISION="$(git -C "$project_root" rev-parse HEAD)"
 LICENSE_MANIFEST="THIRD_PARTY_NOTICES.md"
 IMAGE_PLATFORMS=""
+COHEAR_BASE_IMAGE=""
 
 MODEL_NANO_ID=""
 MODEL_NANO_REVISION=""
@@ -66,6 +70,7 @@ PUSH_IMAGE="false"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --image-kind) IMAGE_KIND="${2:-}"; shift 2 ;;
     --model-set) MODEL_SET="${2:-}"; shift 2 ;;
     --compute-mode) COMPUTE_MODE="${2:-}"; shift 2 ;;
     --image-version) IMAGE_VERSION="${2:-}"; shift 2 ;;
@@ -85,6 +90,7 @@ while [[ $# -gt 0 ]]; do
     --model-2b-approved) MODEL_2B_APPROVED="${2:-}"; shift 2 ;;
     --cache-from) CACHE_FROM="${2:-}"; shift 2 ;;
     --cache-to) CACHE_TO="${2:-}"; shift 2 ;;
+    --cohear-base-image) COHEAR_BASE_IMAGE="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN="true"; shift ;;
     --push) PUSH_IMAGE="true"; shift ;;
     --help|-h) usage; exit 0 ;;
@@ -94,6 +100,11 @@ done
 
 if [[ "$MODEL_SET" != "mapped" && "$MODEL_SET" != "nano" && "$MODEL_SET" != "2b" && "$MODEL_SET" != "both" ]]; then
   echo "Invalid --model-set: $MODEL_SET" >&2
+  exit 2
+fi
+
+if [[ "$IMAGE_KIND" != "base" && "$IMAGE_KIND" != "api" ]]; then
+  echo "Invalid --image-kind: $IMAGE_KIND (expected base|api)" >&2
   exit 2
 fi
 
@@ -190,9 +201,14 @@ mkdir -p "$models_dir"
 platform_json="$(echo "$IMAGE_PLATFORMS" | awk -F',' '{printf "["; for(i=1;i<=NF;i++){gsub(/^ +| +$/,"",$i); printf "%s\"%s\"", (i==1?"":","), $i} printf "]"}')"
 primary_platform="${IMAGE_PLATFORMS%%,*}"
 
+if [[ "$IMAGE_KIND" == "api" && -z "$COHEAR_BASE_IMAGE" ]]; then
+  COHEAR_BASE_IMAGE="ghcr.io/lhol/cohear-mail-transcriber:${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
+fi
+
 cat > "$metadata_file" <<EOF
 {
   "schema_version": "1",
+  "image_kind": "$IMAGE_KIND",
   "model_set": "$MODEL_SET",
   "compute_mode": "$COMPUTE_MODE",
   "image_version": "$IMAGE_VERSION",
@@ -201,6 +217,7 @@ cat > "$metadata_file" <<EOF
   "platforms": $platform_json,
   "model_inclusion": "$MODEL_INCLUSION",
   "model_ids": $MODEL_IDS_JSON,
+  "cohear_base_image": "$COHEAR_BASE_IMAGE",
   "license_manifest": "/licenses/manifest.json",
   "image_tag": "$image_tag"
 }
@@ -299,9 +316,16 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-dockerfile="$repo_root/cohear/Dockerfile.release"
+dockerfile="$repo_root/cohear/Dockerfile.base.release"
 if [[ "$COMPUTE_MODE" == "cpu-gpu" ]]; then
-  dockerfile="$repo_root/cohear/Dockerfile.cuda.release"
+  dockerfile="$repo_root/cohear/Dockerfile.base.cuda.release"
+fi
+
+if [[ "$IMAGE_KIND" == "api" ]]; then
+  dockerfile="$repo_root/cohear/Dockerfile.api.release"
+  if [[ "$COMPUTE_MODE" == "cpu-gpu" ]]; then
+    dockerfile="$repo_root/cohear/Dockerfile.api.cuda.release"
+  fi
 fi
 
 if [[ ! -f "$dockerfile" ]]; then
@@ -327,6 +351,7 @@ build_cmd=(
   --label "org.opencontainers.image.licenses=MIT"
   --label "io.cohear.model-set=$MODEL_SET"
   --label "io.cohear.compute-mode=$COMPUTE_MODE"
+  --label "io.cohear.image-kind=$IMAGE_KIND"
   --label "io.cohear.platform=$primary_platform"
   --label "io.cohear.app-license=MIT"
   --label "io.cohear.third-party-license-manifest=/licenses/THIRD_PARTY_NOTICES.md"
@@ -335,6 +360,11 @@ build_cmd=(
   --label "io.cohear.license-manifest=/licenses/manifest.json"
   --build-arg "COHEAR_REF=${COHEAR_REF:-master}"
 )
+
+if [[ "$IMAGE_KIND" == "api" ]]; then
+  build_cmd+=(--build-arg "COHEAR_BASE_IMAGE=${COHEAR_BASE_IMAGE}")
+  build_cmd+=(--label "io.cohear.base-image=${COHEAR_BASE_IMAGE}")
+fi
 
 if [[ "$COMPUTE_MODE" == "cpu-gpu" ]]; then
   build_cmd+=(--build-arg "CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES:-75}")

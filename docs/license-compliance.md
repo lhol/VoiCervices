@@ -86,3 +86,13 @@ Required verification before a release:
   - Any mismatch or missing upstream evidence is tracked as a release blocker.
 - **CI integration target:** Automate dependency/SBOM generation, license classification,
   digest pinning, and checks that the root license and third-party notices are present.
+
+## SPDX and LicenseRef (Terminology)
+
+- **SPDX** is a standard identifier format for software licenses (for example `MIT`,
+  `Apache-2.0`, `BSD-3-Clause`) and for software bill of materials metadata.
+- **LicenseRef-...** is a custom SPDX reference used when a license does not have a
+  canonical SPDX identifier yet or when a project-specific license expression is needed.
+- In this repository, SPDX terms are used in release/build documentation and metadata
+  planning, but a complete transitive SPDX mapping is still part of the final release
+  gate.

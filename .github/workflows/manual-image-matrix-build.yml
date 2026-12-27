@@ -14,6 +14,14 @@ on:
           - 2b
           - both
           - all
+      image_kind:
+        description: "Image kind to build (base or api)"
+        required: true
+        default: "base"
+        type: choice
+        options:
+          - base
+          - api
       compute_mode:
         description: "Compute mode to build (cpu, cpu-gpu, or all)"
         required: true
@@ -31,6 +39,11 @@ on:
       image_repository:
         description: "Image repository"
         required: true
+        default: "ghcr.io/lhol/cohear-mail-transcriber"
+        type: string
+      cohear_base_image_repository:
+        description: "Required when image_kind=api; shared base-image repository"
+        required: false
         default: "ghcr.io/lhol/cohear-mail-transcriber"
         type: string
       push_images:
@@ -191,10 +204,16 @@ jobs:
           publish_mode="${{ github.event.inputs.publish_mode }}"
           push_images="${{ github.event.inputs.push_images }}"
           image_version="${{ github.event.inputs.image_version }}"
+          image_kind="${{ github.event.inputs.image_kind }}"
 
           if [[ "$publish_mode" == "tagged-release" ]]; then
             if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
               echo "tagged-release mode requires running this workflow from a tag ref." >&2
+              exit 2
+            fi
+
+            if [[ "$image_kind" != "base" && "$image_kind" != "api" ]]; then
+              echo "image_kind must be base or api." >&2
               exit 2
             fi
             if [[ "${GITHUB_REF_NAME}" != v* ]]; then
@@ -243,6 +262,7 @@ jobs:
           cache_scope="f002-${{ matrix.model_set }}-${{ matrix.compute_mode }}"
           args=(
             --model-set "${{ matrix.model_set }}"
+            --image-kind "${{ github.event.inputs.image_kind }}"
             --compute-mode "${{ matrix.compute_mode }}"
             --image-version "$IMAGE_VERSION"
             --image-repository "$IMAGE_REPOSITORY"
@@ -261,6 +281,11 @@ jobs:
             --model-2b-license "$MODEL_2B_LICENSE"
             --model-2b-approved "$MODEL_2B_APPROVED"
           )
+
+          if [[ "${{ github.event.inputs.image_kind }}" == "api" ]]; then
+            cohear_base_image="${{ github.event.inputs.cohear_base_image_repository }}:${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${IMAGE_VERSION}"
+            args+=(--cohear-base-image "$cohear_base_image")
+          fi
 
           if [[ "${{ github.event.inputs.push_images }}" == "true" ]]; then
             args+=(--push)
@@ -319,7 +344,7 @@ jobs:
       - name: Upload build metadata and license artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: image-build-artifacts-${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}
+          name: image-build-artifacts-${{ github.event.inputs.image_kind }}-${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}
           path: |
             VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/build-metadata.json
             VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/buildx-metadata.json

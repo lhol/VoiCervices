@@ -1,6 +1,7 @@
 .env
 data/
 publish/
+dist/
 tools/ffmpeg/
 bin/
 obj/

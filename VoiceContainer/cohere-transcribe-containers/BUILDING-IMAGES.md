@@ -17,6 +17,7 @@ Scripts:
 
 They share the same contract:
 
+- image kind: `base|api` (default: `base`)
 - model set: `mapped|nano|2b|both`
 - compute mode: `cpu|cpu-gpu`
 - semantic version: `major.minor.patch`
@@ -26,6 +27,7 @@ They share the same contract:
 
 ```bash
 ./scripts/image-build-linux.sh \
+  --image-kind base \
   --model-set mapped \
   --compute-mode cpu \
   --image-version 0.1.0 \
@@ -36,10 +38,24 @@ They share the same contract:
 
 ```powershell
 .\scripts\image-build-windows.ps1 `
+  -ImageKind base `
   -ModelSet mapped `
   -ComputeMode cpu `
   -ImageVersion 0.1.0 `
   -DryRun
+```
+
+### API-on-Base build example
+
+```bash
+./scripts/image-build-linux.sh \
+  --image-kind api \
+  --model-set mapped \
+  --compute-mode cpu \
+  --image-version 0.1.0 \
+  --image-repository ghcr.io/lhol/cohear-mail-transcriber-api \
+  --cohear-base-image ghcr.io/lhol/cohear-mail-transcriber:mapped-cpu-v0.1.0 \
+  --dry-run
 ```
 
 ### Output artifacts
@@ -73,9 +89,11 @@ No automatic triggers are configured:
 ### Manual run inputs
 
 - `model_set`: `mapped|nano|2b|both|all`
+- `image_kind`: `base|api`
 - `compute_mode`: `cpu|cpu-gpu|all`
 - `image_version`
 - `image_repository`
+- `cohear_base_image_repository` (used when `image_kind=api`)
 - `push_images` (optional publish)
 - `publish_mode`: `manual` or `tagged-release`
 - model approval and digest/license inputs for `nano`, `2b`, `both`
@@ -111,7 +129,7 @@ Recommended rollback procedure:
 ### What the workflow does
 
 1. builds a matrix from selected model-set and compute-mode values;
-2. invokes `scripts/image-build-linux.sh` per matrix entry;
+2. invokes `scripts/image-build-linux.sh` per matrix entry with `image_kind`;
 3. applies Buildx cache settings by matrix scope; and
 4. uploads generated `build-metadata.json` artifacts per variant.
 

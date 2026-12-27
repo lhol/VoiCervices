@@ -135,6 +135,9 @@ COHEAR_HOST_BINARY=/opt/virtual-rz/data/cohear/bin/cohear
 COHEAR_HOST_MODELS=/opt/virtual-rz/data/cohear/models
 ```
 
+Für manuelle Release-Image-Builds (lokale Skripte + GitHub Actions) siehe
+[BUILDING-IMAGES.md](./BUILDING-IMAGES.md).
+
 Für CPU:
 
 ```bash

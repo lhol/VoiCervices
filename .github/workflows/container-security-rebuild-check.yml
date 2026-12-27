@@ -1,0 +1,60 @@
+name: Container Security Rebuild Check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 4 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan-base-images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: cohear-build
+            image: ubuntu:24.04
+          - name: cohear-runtime-cpu
+            image: python:3.12-slim-bookworm
+          - name: cohear-runtime-cuda-devel
+            image: nvidia/cuda:13.0.2-devel-ubuntu24.04
+          - name: cohear-runtime-cuda
+            image: nvidia/cuda:13.0.2-runtime-ubuntu24.04
+          - name: app-build
+            image: mcr.microsoft.com/dotnet/sdk:8.0
+          - name: app-runtime
+            image: mcr.microsoft.com/dotnet/runtime:8.0
+
+    steps:
+      - name: Run Trivy scan
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: ${{ matrix.image }}
+          format: json
+          output: trivy-${{ matrix.name }}.json
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Evaluate rebuild signal
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="trivy-${{ matrix.name }}.json"
+          count="$(jq '[.Results[]?.Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and (.FixedVersion // "") != "")] | length' "$report")"
+          echo "Rebuild-relevant vulnerabilities for ${{ matrix.image }}: $count"
+          if [[ "$count" -gt 0 ]]; then
+            echo "Image ${{ matrix.image }} has HIGH/CRITICAL vulnerabilities with available fixes. Rebuild/update required." >&2
+            exit 1
+          fi
+
+      - name: Upload scan artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ matrix.name }}
+          path: trivy-${{ matrix.name }}.json
