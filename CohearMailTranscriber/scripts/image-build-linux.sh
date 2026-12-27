@@ -95,6 +95,12 @@ if [[ ! -f "$license_manifest_source" ]]; then
   exit 2
 fi
 
+third_party_bundle_source="$project_root/third_party_licenses"
+if [[ ! -d "$third_party_bundle_source" ]]; then
+  echo "Missing required third-party license bundle directory: third_party_licenses" >&2
+  exit 2
+fi
+
 model_license_state="none-mapped"
 model_ids_json="[]"
 if [[ "$MODEL_SET" == "nano" ]]; then
@@ -142,6 +148,8 @@ EOF
 
 cp "$project_root/LICENSE" "$license_dir/LICENSE"
 cp "$project_root/THIRD_PARTY_NOTICES.md" "$license_dir/THIRD_PARTY_NOTICES.md"
+mkdir -p "$license_dir/third_party"
+cp -R "$third_party_bundle_source"/. "$license_dir/third_party/"
 
 cat > "$license_dir/manifest.json" <<EOF
 {
@@ -152,6 +160,9 @@ cat > "$license_dir/manifest.json" <<EOF
   },
   "third_party": {
     "file": "/licenses/THIRD_PARTY_NOTICES.md"
+  },
+  "third_party_bundle": {
+    "directory": "/licenses/third_party"
   },
   "models": "/licenses/models/manifest.json"
 }

@@ -106,6 +106,10 @@ $licenseManifestPath = Join-Path $projectRoot $LicenseManifest
 if (-not (Test-Path -Path $licenseManifestPath -PathType Leaf)) {
     throw "Missing required license manifest: $LicenseManifest"
 }
+$thirdPartyBundlePath = Join-Path $projectRoot "third_party_licenses"
+if (-not (Test-Path -Path $thirdPartyBundlePath -PathType Container)) {
+    throw "Missing required third-party license bundle directory: third_party_licenses"
+}
 
 $modelInclusion = "operator-mapped"
 $modelLicenseState = "none-mapped"
@@ -175,6 +179,7 @@ Write-Host "Wrote metadata: $metadataFile"
 
 Copy-Item -Path (Join-Path $projectRoot "LICENSE") -Destination (Join-Path $licenseDir "LICENSE") -Force
 Copy-Item -Path (Join-Path $projectRoot "THIRD_PARTY_NOTICES.md") -Destination (Join-Path $licenseDir "THIRD_PARTY_NOTICES.md") -Force
+Copy-Item -Path $thirdPartyBundlePath -Destination (Join-Path $licenseDir "third_party") -Recurse -Force
 
 @'
 {
@@ -185,6 +190,9 @@ Copy-Item -Path (Join-Path $projectRoot "THIRD_PARTY_NOTICES.md") -Destination (
   },
   "third_party": {
     "file": "/licenses/THIRD_PARTY_NOTICES.md"
+  },
+  "third_party_bundle": {
+    "directory": "/licenses/third_party"
   },
   "models": "/licenses/models/manifest.json"
 }

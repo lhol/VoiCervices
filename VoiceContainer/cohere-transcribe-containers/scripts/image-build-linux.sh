@@ -137,6 +137,12 @@ if [[ ! -f "$license_manifest_source" ]]; then
   exit 2
 fi
 
+third_party_bundle_source="$project_root/third_party_licenses"
+if [[ ! -d "$third_party_bundle_source" ]]; then
+  echo "Missing required third-party license bundle directory: third_party_licenses" >&2
+  exit 2
+fi
+
 require_model_fields() {
   local id="$1" rev="$2" sha="$3" license="$4" approved="$5" label="$6"
   if [[ "$approved" != "true" ]]; then
@@ -227,6 +233,8 @@ echo "Wrote metadata: $metadata_file"
 
 cp "$project_root/LICENSE" "$license_dir/LICENSE"
 cp "$project_root/THIRD_PARTY_NOTICES.md" "$license_dir/THIRD_PARTY_NOTICES.md"
+mkdir -p "$license_dir/third_party"
+cp -R "$third_party_bundle_source"/. "$license_dir/third_party/"
 
 cat > "$license_dir/manifest.json" <<EOF
 {
@@ -237,6 +245,9 @@ cat > "$license_dir/manifest.json" <<EOF
   },
   "third_party": {
     "file": "/licenses/THIRD_PARTY_NOTICES.md"
+  },
+  "third_party_bundle": {
+    "directory": "/licenses/third_party"
   },
   "models": "/licenses/models/manifest.json"
 }

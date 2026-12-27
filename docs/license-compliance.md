@@ -47,6 +47,11 @@ The working inventory is maintained in `THIRD_PARTY_NOTICES.md`. It contains onl
 directly evidenced components and clearly labels license/notice fields that still need
 upstream verification.
 
+The distributable third-party license text bundle is maintained in
+`third_party_licenses/` and must be kept in sync with `THIRD_PARTY_NOTICES.md`.
+Build scripts package this directory into release image artifacts under
+`/licenses/third_party`.
+
 Required verification before a release:
 
 1. Resolve the exact license and notice text for every direct package/component.

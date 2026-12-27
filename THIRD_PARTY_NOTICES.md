@@ -8,6 +8,16 @@ license and notice files have been verified from the authoritative source or pac
 The root `LICENSE` applies to project-owned code only. Third-party licenses and
 redistribution terms continue to apply.
 
+## Distributed License Text Bundle
+
+The repository-maintained distributable third-party license text bundle is located in:
+
+- `third_party_licenses/`
+
+It is packaged into release images under `/licenses/third_party` by build scripts.
+When adding or changing shipped third-party software, update both this notice file and
+the corresponding entries/texts in `third_party_licenses/`.
+
 ## Directly Evidenced Dependencies
 
 | Component | Evidence | Declared version or range | License/notice status |

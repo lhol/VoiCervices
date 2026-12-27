@@ -45,6 +45,7 @@ Direct pushes to `main` are prohibited except for repository maintenance approve
 - Build warnings in modified projects must be resolved. Warning suppression requires an approved, documented reason and must not be used to hide a test or build failure.
 - Pull requests must include no generated artifacts, local model files, credentials, personal data, or environment-specific absolute paths.
 - Dependency additions require a license review, security scan, and an update to the dependency inventory or lock/manifests where applicable.
+- Dependency additions or updates that affect shipped third-party software require updates to both `THIRD_PARTY_NOTICES.md` and `third_party_licenses/` before merge.
 
 ## Required Local Checks
 
