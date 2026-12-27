@@ -1,0 +1,64 @@
+# Execution Board (Single Source for Tracking)
+
+## Status Legend
+
+- `todo` = not started
+- `in-progress` = actively worked
+- `blocked` = cannot continue, blocker documented
+- `done` = completed and accepted
+
+## Ownership Defaults
+
+- `ENG-1`, `ENG-2`, `ENG-3`: implementation engineers
+- `SEC-LIC`: security/license owner
+- `REL`: release/maintainer owner
+- Replace placeholders with real names before Phase 1 starts.
+
+## Master Board
+
+| Task ID | Feature | Task | Owner | Target Sprint | Depends On | Status | Notes |
+|---|---|---|---|---|---|---|---|
+| F001-T01 | F001 | Define documentation architecture | REL | S1 | - | done | `docs/` structure + English-only templates + docs index created |
+| F001-T02 | F001 | Write product specification baseline | ENG-1 | S1 | F001-T01 | done | Concrete baseline specification created in `docs/specification.md`; scope, contracts, compatibility, and acceptance criteria documented |
+| F001-T03 | F001 | Author development/testing rules | REL | S1 | F001-T01 | done | Concrete development, testing, CI, language, and release policy documented in `docs/development-testing-rules.md` |
+| F001-T04 | F001 | Build technical architecture and ops runbooks | ENG-2 | S2 | F001-T02 | done | Concrete architecture and operating runbooks added to `docs/technical-docs.md` and `docs/operations-runbook.md`; covers local, Docker CPU/GPU, systemd, Windows Task Scheduler/service/autostart, administration, backup, incident, and rollback |
+| F001-T05 | F001 | Build user documentation and rollout guide | ENG-3 | S2 | F001-T02, F001-T04 | done | Concrete operator/pilot guide completed in `docs/user-docs.md`: local Windows/Linux/macOS, Docker, verification, rollout, troubleshooting, and limits |
+| F001-T06 | F001 | Perform security code/dependency review | SEC-LIC | S2 | F001-T03, F001-T04 | done | Security review completed; findings and prioritized remediation backlog documented in `SECURITY-REVIEW.md` and `docs/security-review.md` |
+| F001-T07 | F001 | Complete license compliance package (MIT target) | SEC-LIC | S2 | F001-T06 | done | MIT project baseline added in `LICENSE`; concrete English compliance baseline in `docs/license-compliance.md`; direct dependency and component attribution baseline in `THIRD_PARTY_NOTICES.md`; transitive and model-specific verification remains a release gate |
+| F002-T01 | F002 | Finalize image variant taxonomy and naming | ENG-1 | S3 | F001-T07 | done | Canonical model-set/compute/OCI taxonomy, immutable tag grammar, compatibility matrix, GPU host requirements, and preflight contract recorded in `feature-002-one-drive-docker-install.md` |
+| F002-T02 | F002 | Create shared build metadata and manifests | ENG-1 | S3 | F002-T01 | todo | Model inclusion and license metadata |
+| F002-T03 | F002 | Implement local build scripts (Linux/macOS/Windows) | ENG-2 | S3 | F002-T02 | todo | Same CLI options on all platforms |
+| F002-T04 | F002 | Implement GitHub Actions matrix builds | ENG-2 | S4 | F002-T03 | todo | Reproducible matrix builds |
+| F002-T05 | F002 | Add license packaging into images | SEC-LIC | S4 | F002-T02, F002-T04 | todo | License files inside image artifacts |
+| F002-T06 | F002 | Add public registry publication path | REL | S4 | F002-T04, F002-T05 | todo | Publish/signing/provenance approach |
+| F002-T07 | F002 | Validate end-to-end build and publish process | ENG-3 | S4 | F002-T06 | todo | Dry-run publish and startup verification |
+| F003-T01 | F003 | Define unified runtime abstraction | ENG-1 | S5 | F001-T07, F002-T07 | todo | Common runtime contract |
+| F003-T02 | F003 | Implement ENV generation engine | ENG-1 | S5 | F003-T01 | todo | Profiles + validation |
+| F003-T03 | F003 | Implement cross-platform launcher scripts | ENG-2 | S5 | F003-T02 | todo | Linux/macOS/Windows launchers |
+| F003-T04 | F003 | Implement model bootstrap for mapped-model scenarios | ENG-2 | S6 | F003-T03 | todo | Download + checksum + cache |
+| F003-T05 | F003 | Implement diagnostics and failure handling | ENG-3 | S6 | F003-T03, F003-T04 | todo | Preflight checks + actionable errors |
+| F003-T06 | F003 | Add documentation and examples | ENG-3 | S6 | F003-T05 | todo | Operator quick start |
+| F003-T07 | F003 | Validate one-command onboarding path | REL | S6 | F003-T06 | todo | Fresh machine verification |
+| F004-T01 | F004 | Define UI architecture and module boundaries | ENG-1 | S7 | F003-T07 | todo | MVVM/services/contracts |
+| F004-T02 | F004 | Bootstrap Avalonia solution and packaging | ENG-1 | S7 | F004-T01 | todo | Linux/macOS/Windows packaging |
+| F004-T03 | F004 | Implement typed ENV editor | ENG-2 | S7-S8 | F004-T02 | todo | Field validation + dropdowns |
+| F004-T04 | F004 | Implement secure credential workflow | ENG-2 | S8 | F004-T03 | todo | Encryption + key handling |
+| F004-T05 | F004 | Integrate runtime execution controls | ENG-3 | S8 | F004-T03, F004-T04 | todo | Start/stop/status/logs controls |
+| F004-T06 | F004 | Implement log viewer and troubleshooting UX | ENG-3 | S9 | F004-T05 | todo | Tail/search/export |
+| F004-T07 | F004 | Validate UX and operations end-to-end | REL | S9 | F004-T06 | todo | Multi-OS acceptance |
+| RC-T01 | RC | Full regression/build pipeline run | REL | S10 | F004-T07 | todo | Release candidate gate |
+| RC-T02 | RC | Security/license final re-check | SEC-LIC | S10 | RC-T01 | todo | Must pass before release tag |
+| RC-T03 | RC | Rollback/runbook validation + RC approval | REL | S10 | RC-T02 | todo | Final go/no-go |
+
+## Weekly Update Template
+
+Use this block once per week:
+
+```text
+Week:
+Completed:
+In Progress:
+Blocked:
+Risks:
+Plan Next Week:
+```

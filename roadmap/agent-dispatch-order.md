@@ -1,0 +1,97 @@
+# Agent Dispatch Order (Execution Strategy)
+
+This file defines how tasks are delegated to agents, in what order, and with what quality gates.
+
+## Agent Roles
+
+- **TaskExecutor** (`VS Code Synced Data:task-executor`)
+  - Primary worker for scoped implementation/doc tasks.
+- **BuildValidator** (`VS Code Synced Data:build-validator`)
+  - Runs targeted build/test validation for changed areas.
+- **IntegrityReviewer** (`VS Code Synced Data:integrity-reviewer`)
+  - Performs correctness and consistency review before task closure.
+- **ErrorFixer** (`VS Code Synced Data:error-fixer`)
+  - Escalation path for stubborn validation failures.
+- **ReportGenerator** (`VS Code Synced Data:report-generator`)
+  - Produces milestone/final summaries on demand.
+
+## Dispatch Rules
+
+1. Respect dependencies from [execution-board.md](./execution-board.md); do not dispatch blocked tasks.
+2. Dispatch independent tasks in parallel only when they do not touch the same files.
+3. Keep each dispatch bounded to one task ID (or a tightly-coupled pair explicitly listed in a checklist).
+4. Close a task only after:
+   - implementation result exists,
+   - required validation passes,
+   - execution board status is updated.
+5. Escalate failed validation to **ErrorFixer** after two unsuccessful worker attempts.
+
+## Ordered Waves
+
+## Wave 1 - Feature 001 Foundation
+
+- Completed:
+  - F001-T01 -> TaskExecutor (done)
+  - F001-T02 -> TaskExecutor (done)
+  - F001-T03 -> TaskExecutor (done)
+  - F001-T04 -> TaskExecutor (done)
+  - F001-T05 -> TaskExecutor (done)
+  - F001-T06 -> TaskExecutor (done)
+  - F001-T07 -> TaskExecutor (done)
+- Next in order:
+  1. F001 validation -> BuildValidator (docs consistency + any runnable checks)
+  2. F001 review -> IntegrityReviewer
+
+## Wave 2 - Feature 002 Build/Publish Platform
+
+1. F002-T01 -> TaskExecutor
+2. F002-T02 -> TaskExecutor
+3. F002-T03 -> TaskExecutor
+4. F002-T04 -> TaskExecutor
+5. F002-T05 -> TaskExecutor
+6. F002-T06 -> TaskExecutor
+7. F002-T07 -> TaskExecutor
+8. F002 validation -> BuildValidator
+9. F002 review -> IntegrityReviewer
+
+## Wave 3 - Feature 003 Runtime Automation
+
+1. F003-T01 -> TaskExecutor
+2. F003-T02 -> TaskExecutor
+3. F003-T03 -> TaskExecutor
+4. F003-T04 -> TaskExecutor
+5. F003-T05 -> TaskExecutor
+6. F003-T06 -> TaskExecutor
+7. F003-T07 -> TaskExecutor
+8. F003 validation -> BuildValidator
+9. F003 review -> IntegrityReviewer
+
+## Wave 4 - Feature 004 Avalonia UI
+
+1. F004-T01 -> TaskExecutor
+2. F004-T02 -> TaskExecutor
+3. F004-T03 -> TaskExecutor
+4. F004-T04 -> TaskExecutor
+5. F004-T05 -> TaskExecutor
+6. F004-T06 -> TaskExecutor
+7. F004-T07 -> TaskExecutor
+8. F004 validation -> BuildValidator
+9. F004 review -> IntegrityReviewer
+
+## Wave 5 - Release Candidate
+
+1. RC-T01 -> BuildValidator
+2. RC-T02 -> TaskExecutor (security/license re-check execution)
+3. RC-T03 -> IntegrityReviewer + maintainer approval
+
+## Live Dispatch Log
+
+Update this section as execution continues.
+
+- 2026-12-27: Dispatched and completed F001-T01, F001-T02, F001-T03, F001-T04 via TaskExecutor.
+- 2026-12-27: Dispatched and completed F001-T05 via TaskExecutor; updated `docs/user-docs.md` and execution board status to done.
+- 2026-12-27: Dispatched security-review for F001-T06; findings summarized in `SECURITY-REVIEW.md` and `docs/security-review.md`; execution board updated to done.
+- 2026-12-27: Dispatched F001-T07 to TaskExecutor; added root `LICENSE`, replaced `docs/license-compliance.md` template content, added `THIRD_PARTY_NOTICES.md` baseline, and updated the execution board to done. Final transitive package and model-license verification remains a release gate.
+- 2026-12-27: IntegrityReviewer re-review for F001-T07 returned PASS with no unresolved findings.
+- 2026-12-27: BuildValidator validation for Feature 001 returned GREEN; no blockers for starting Feature 002.
+- 2026-12-27: Dispatched F002-T01 to TaskExecutor; defined canonical `mapped|nano|2b|both` model-set and `cpu|cpu-gpu` compute taxonomy, repository/tag grammar, OCI platform rules, labels, compatibility matrix, and host preflight requirements in `roadmap/feature-002-one-drive-docker-install.md`; execution board status set to done.
