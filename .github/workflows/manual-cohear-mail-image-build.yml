@@ -1,6 +1,6 @@
 name: manual-cohear-mail-image-build
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       model_set:

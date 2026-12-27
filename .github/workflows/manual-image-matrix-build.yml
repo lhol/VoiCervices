@@ -1,6 +1,6 @@
 name: Manual Image Matrix Build
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       model_set:

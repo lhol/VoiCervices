@@ -1,6 +1,6 @@
 name: Container Security Rebuild Check
 
-on:
+"on":
   workflow_dispatch:
   schedule:
     - cron: "30 4 * * 1"
@@ -31,7 +31,7 @@ jobs:
 
     steps:
       - name: Run Trivy scan
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.24.0
         with:
           image-ref: ${{ matrix.image }}
           format: json

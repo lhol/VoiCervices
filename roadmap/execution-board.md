@@ -16,6 +16,7 @@
 
 ## Master Board
 
+<!-- markdownlint-disable MD060 -->
 | Task ID | Feature | Task | Owner | Target Sprint | Depends On | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | F001-T01 | F001 | Define documentation architecture | REL | S1 | - | done | `docs/` structure + English-only templates + docs index created |
@@ -54,6 +55,7 @@
 | RC-T01 | RC | Full regression/build pipeline run | REL | S10 | F004-T07 | todo | Release candidate gate |
 | RC-T02 | RC | Security/license final re-check | SEC-LIC | S10 | RC-T01 | todo | Must pass before release tag |
 | RC-T03 | RC | Rollback/runbook validation + RC approval | REL | S10 | RC-T02 | todo | Final go/no-go |
+<!-- markdownlint-enable MD060 -->
 
 ## Weekly Update Template
 
