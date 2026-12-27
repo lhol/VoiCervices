@@ -60,6 +60,14 @@ Run the applicable checks from `CohearMailTranscriber/`:
   - Windows: `dotnet publish src/CohearMailTranscriber/CohearMailTranscriber.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o ./publish/win-x64`
   - Linux: `dotnet publish src/CohearMailTranscriber/CohearMailTranscriber.csproj -c Release -r linux-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o ./publish/linux-x64`
 
+For any change that adds or modifies GitHub workflow files under `.github/workflows/`, run the workflow validation script as a Definition-of-Done item before requesting review:
+
+- Windows PowerShell: `./scripts/check-workflows.ps1`
+- Linux/macOS shell: `./scripts/check-workflows.sh`
+
+The script runs `actionlint` in Docker and, when `act` is installed locally, runs workflow dry-runs with `act`.
+Installing `act` is strongly recommended to validate workflow execution locally before pushing workflow changes.
+
 At this baseline the repository has no dedicated test project. Adding tests is a required work product for behavior changes as test coverage is introduced; do not report `dotnet test` as passing if no test project or tests were executed.
 
 ## Testing Policy
@@ -100,6 +108,7 @@ A pull request is ready to merge only when:
 - no secret or personal data is present;
 - at least one maintainer has approved; and
 - all required Linux and Windows CI checks are green.
+- if workflows were changed, local workflow checks (`scripts/check-workflows.*`) were run and passed.
 
 ## Release Gates
 
