@@ -36,11 +36,11 @@ This file defines how tasks are delegated to agents, in what order, and with wha
   - F001-T03 -> TaskExecutor (done)
   - F001-T04 -> TaskExecutor (done)
   - F001-T05 -> TaskExecutor (done)
+  - F001-T06 -> TaskExecutor (done)
+  - F001-T07 -> TaskExecutor (done)
 - Next in order:
-  1. F001-T06 -> TaskExecutor (security/dependency review task execution)
-  2. F001-T07 -> TaskExecutor
-  3. F001 validation -> BuildValidator (docs consistency + any runnable checks)
-  4. F001 review -> IntegrityReviewer
+  1. F001 validation -> BuildValidator (docs consistency + any runnable checks)
+  2. F001 review -> IntegrityReviewer
 
 ## Wave 2 - Feature 002 Build/Publish Platform
 
@@ -91,3 +91,7 @@ Update this section as execution continues.
 - 2026-12-27: Dispatched and completed F001-T01, F001-T02, F001-T03, F001-T04 via TaskExecutor.
 - 2026-12-27: Dispatched and completed F001-T05 via TaskExecutor; updated `docs/user-docs.md` and execution board status to done.
 - 2026-12-27: Dispatched security-review for F001-T06; findings summarized in `SECURITY-REVIEW.md` and `docs/security-review.md`; execution board updated to done.
+- 2026-12-27: Dispatched F001-T07 to TaskExecutor; added root `LICENSE`, replaced `docs/license-compliance.md` template content, added `THIRD_PARTY_NOTICES.md` baseline, and updated the execution board to done. Final transitive package and model-license verification remains a release gate.
+- 2026-12-27: IntegrityReviewer re-review for F001-T07 returned PASS with no unresolved findings.
+- 2026-12-27: BuildValidator validation for Feature 001 returned GREEN; no blockers for starting Feature 002.
+- 2026-12-27: Dispatched F002-T01 to TaskExecutor; defined canonical `mapped|nano|2b|both` model-set and `cpu|cpu-gpu` compute taxonomy, repository/tag grammar, OCI platform rules, labels, compatibility matrix, and host preflight requirements in `roadmap/feature-002-one-drive-docker-install.md`; execution board status set to done.
