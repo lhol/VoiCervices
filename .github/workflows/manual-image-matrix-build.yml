@@ -204,9 +204,12 @@ jobs:
 
           ./scripts/image-build-linux.sh "${args[@]}"
 
-      - name: Upload build metadata artifact
+      - name: Upload build metadata and license artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: build-metadata-${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}
-          path: VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/build-metadata.json
+          name: image-build-artifacts-${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}
+          path: |
+            VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/build-metadata.json
+            VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/licenses/manifest.json
+            VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/licenses/models/manifest.json
           if-no-files-found: error

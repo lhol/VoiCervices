@@ -29,7 +29,7 @@
 | F002-T02 | F002 | Create shared build metadata and manifests | ENG-1 | S3 | F002-T01 | done | Defined shared JSON build metadata, exact mapped/nano/2b/both inclusion gates, OCI/license labels, and image/release injection paths in `feature-002-one-drive-docker-install.md` |
 | F002-T03 | F002 | Implement local build scripts (Linux/macOS/Windows) | ENG-2 | S3 | F002-T02 | done | Added `image-build-linux.sh`, `image-build-macos.sh`, and `image-build-windows.ps1` with aligned CLI, contract validation, metadata generation, and CPU/CPU-GPU build mode support |
 | F002-T04 | F002 | Implement GitHub Actions matrix builds | ENG-2 | S4 | F002-T03 | done | Added manual-only workflow `.github/workflows/manual-image-matrix-build.yml` with model-set x compute-mode matrix generation, Buildx cache controls, deterministic metadata/artifact upload, and optional push mode |
-| F002-T05 | F002 | Add license packaging into images | SEC-LIC | S4 | F002-T02, F002-T04 | todo | License files inside image artifacts |
+| F002-T05 | F002 | Add license packaging into images | SEC-LIC | S4 | F002-T02, F002-T04 | done | Added release Dockerfiles that copy `/licenses` and `/metadata/build-metadata.json`; build scripts now generate/copy LICENSE, THIRD_PARTY notices, model license manifests, and model notice files into per-variant artifacts used as build contexts |
 | F002-T06 | F002 | Add public registry publication path | REL | S4 | F002-T04, F002-T05 | todo | Publish/signing/provenance approach |
 | F002-T07 | F002 | Validate end-to-end build and publish process | ENG-3 | S4 | F002-T06 | todo | Dry-run publish and startup verification |
 | F003-T01 | F003 | Define unified runtime abstraction | ENG-1 | S5 | F001-T07, F002-T07 | todo | Common runtime contract |

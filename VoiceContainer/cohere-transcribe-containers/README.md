@@ -79,6 +79,8 @@ Beispiel (Windows PowerShell):
   -DryRun
 ```
 
+Vollständige Build-/Workflow-Nutzung steht in [BUILDING-IMAGES.md](./BUILDING-IMAGES.md).
+
 ## Virtual-RZ-Betrieb und GPU-Benchmark
 
 Eine konkrete Installations- und Betriebsanleitung befindet sich in `RZ-BETRIEB.md`.

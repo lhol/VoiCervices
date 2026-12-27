@@ -33,8 +33,8 @@
 - **Dependencies:** F002-T03
 
 ### F002-T05 - Add license packaging into images
-- [ ] Include app license and third-party attribution files in image filesystem.
-- [ ] Include model license references and usage constraints.
+- [x] Include app license and third-party attribution files in image filesystem.
+- [x] Include model license references and usage constraints.
 - **Effort:** 1 day
 - **Dependencies:** F002-T02, F002-T04
 

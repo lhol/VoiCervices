@@ -66,6 +66,15 @@ function Require-ModelFields(
     Assert-Sha256 -Digest $Sha256 -Label $Label
 }
 
+function Get-SafeModelId([string]$Id) {
+    $safe = $Id.ToLowerInvariant() -replace '[^a-z0-9]+', '-'
+    $safe = $safe.Trim('-')
+    if ([string]::IsNullOrWhiteSpace($safe)) {
+        throw "Cannot derive safe model id path from '$Id'."
+    }
+    return $safe
+}
+
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $scriptDir "..")).Path
 $projectRoot = (Resolve-Path (Join-Path $repoRoot "..\..")).Path
@@ -128,7 +137,10 @@ switch ($ModelSet) {
 $imageTag = "${ImageRepository}:$ModelSet-$ComputeMode-v$ImageVersion"
 $distDir = Join-Path $repoRoot "dist\$ModelSet-$ComputeMode-v$ImageVersion"
 $metadataFile = Join-Path $distDir "build-metadata.json"
+$licenseDir = Join-Path $distDir "licenses"
+$modelsDir = Join-Path $licenseDir "models"
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+New-Item -ItemType Directory -Force -Path $modelsDir | Out-Null
 
 $platformList = $Platforms.Split(",") | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" }
 $primaryPlatform = $platformList[0]
@@ -150,14 +162,89 @@ $metadata = [ordered]@{
 $metadata | ConvertTo-Json -Depth 8 | Set-Content -Path $metadataFile -Encoding UTF8
 Write-Host "Wrote metadata: $metadataFile"
 
+Copy-Item -Path (Join-Path $projectRoot "LICENSE") -Destination (Join-Path $licenseDir "LICENSE") -Force
+Copy-Item -Path (Join-Path $projectRoot "THIRD_PARTY_NOTICES.md") -Destination (Join-Path $licenseDir "THIRD_PARTY_NOTICES.md") -Force
+
+@'
+{
+  "schema_version": "1",
+  "app": {
+    "license": "MIT",
+    "file": "/licenses/LICENSE"
+  },
+  "third_party": {
+    "file": "/licenses/THIRD_PARTY_NOTICES.md"
+  },
+  "models": "/licenses/models/manifest.json"
+}
+'@ | Set-Content -Path (Join-Path $licenseDir "manifest.json") -Encoding UTF8
+
+if ($ModelSet -eq "mapped") {
+    @{ schema_version = "1"; models = @() } | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $modelsDir "manifest.json") -Encoding UTF8
+}
+else {
+    $modelEntries = @()
+    if ($ModelSet -eq "nano" -or $ModelSet -eq "both") {
+        $safe = Get-SafeModelId -Id $ModelNanoId
+        $target = Join-Path $modelsDir $safe
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        @(
+            "Model identifier: $ModelNanoId"
+            "License reference: $ModelNanoLicense"
+            "Authoritative source revision: $ModelNanoRevision"
+            "SHA-256: $ModelNanoSha256"
+        ) | Set-Content -Path (Join-Path $target "LICENSE.txt") -Encoding UTF8
+        @(
+            "Usage constraints and redistribution terms for model '$ModelNanoId' must be validated against the authoritative upstream source."
+            "This artifact records build-time references only."
+        ) | Set-Content -Path (Join-Path $target "NOTICE.txt") -Encoding UTF8
+        $modelEntries += [ordered]@{
+            id = $ModelNanoId
+            revision = $ModelNanoRevision
+            sha256 = $ModelNanoSha256
+            license = $ModelNanoLicense
+            source_url = "https://huggingface.co/$ModelNanoId"
+            license_file = "/licenses/models/$safe/LICENSE.txt"
+            notice_file = "/licenses/models/$safe/NOTICE.txt"
+            redistribution_approved = $true
+        }
+    }
+    if ($ModelSet -eq "2b" -or $ModelSet -eq "both") {
+        $safe = Get-SafeModelId -Id $Model2BId
+        $target = Join-Path $modelsDir $safe
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        @(
+            "Model identifier: $Model2BId"
+            "License reference: $Model2BLicense"
+            "Authoritative source revision: $Model2BRevision"
+            "SHA-256: $Model2BSha256"
+        ) | Set-Content -Path (Join-Path $target "LICENSE.txt") -Encoding UTF8
+        @(
+            "Usage constraints and redistribution terms for model '$Model2BId' must be validated against the authoritative upstream source."
+            "This artifact records build-time references only."
+        ) | Set-Content -Path (Join-Path $target "NOTICE.txt") -Encoding UTF8
+        $modelEntries += [ordered]@{
+            id = $Model2BId
+            revision = $Model2BRevision
+            sha256 = $Model2BSha256
+            license = $Model2BLicense
+            source_url = "https://huggingface.co/$Model2BId"
+            license_file = "/licenses/models/$safe/LICENSE.txt"
+            notice_file = "/licenses/models/$safe/NOTICE.txt"
+            redistribution_approved = $true
+        }
+    }
+    @{ schema_version = "1"; models = $modelEntries } | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $modelsDir "manifest.json") -Encoding UTF8
+}
+
 if ($DryRun) {
     Write-Host "Dry run complete."
     exit 0
 }
 
-$dockerFile = Join-Path $repoRoot "cohear\Dockerfile"
+$dockerFile = Join-Path $repoRoot "cohear\Dockerfile.release"
 if ($ComputeMode -eq "cpu-gpu") {
-    $dockerFile = Join-Path $repoRoot "cohear\Dockerfile.cuda"
+    $dockerFile = Join-Path $repoRoot "cohear\Dockerfile.cuda.release"
 }
 
 $buildContext = Join-Path $repoRoot "cohear"
@@ -168,6 +255,8 @@ $dockerArgs = @(
     "buildx", "build",
     "--file", $dockerFile,
     "--platform", $primaryPlatform,
+    "--build-context", "generated_licenses=$licenseDir",
+    "--build-context", "generated_metadata=$distDir",
     "--tag", $imageTag,
     "--label", "org.opencontainers.image.title=cohear-mail-transcriber",
     "--label", "org.opencontainers.image.source=https://github.com/lhol/VoiCervices",

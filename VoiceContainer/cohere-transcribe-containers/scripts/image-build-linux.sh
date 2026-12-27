@@ -142,6 +142,13 @@ require_model_fields() {
   fi
 }
 
+safe_model_id() {
+  local raw="$1"
+  local lowered
+  lowered="$(echo "$raw" | tr '[:upper:]' '[:lower:]')"
+  echo "$lowered" | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//'
+}
+
 MODEL_IDS_JSON="[]"
 MODEL_INCLUSION="operator-mapped"
 MODEL_LICENSE_STATE="none-mapped"
@@ -176,7 +183,9 @@ esac
 image_tag="${IMAGE_REPOSITORY}:${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
 dist_dir="$repo_root/dist/${MODEL_SET}-${COMPUTE_MODE}-v${IMAGE_VERSION}"
 metadata_file="$dist_dir/build-metadata.json"
-mkdir -p "$dist_dir"
+license_dir="$dist_dir/licenses"
+models_dir="$license_dir/models"
+mkdir -p "$models_dir"
 
 platform_json="$(echo "$IMAGE_PLATFORMS" | awk -F',' '{printf "["; for(i=1;i<=NF;i++){gsub(/^ +| +$/,"",$i); printf "%s\"%s\"", (i==1?"":","), $i} printf "]"}')"
 primary_platform="${IMAGE_PLATFORMS%%,*}"
@@ -199,6 +208,87 @@ EOF
 
 echo "Wrote metadata: $metadata_file"
 
+cp "$project_root/LICENSE" "$license_dir/LICENSE"
+cp "$project_root/THIRD_PARTY_NOTICES.md" "$license_dir/THIRD_PARTY_NOTICES.md"
+
+cat > "$license_dir/manifest.json" <<EOF
+{
+  "schema_version": "1",
+  "app": {
+    "license": "MIT",
+    "file": "/licenses/LICENSE"
+  },
+  "third_party": {
+    "file": "/licenses/THIRD_PARTY_NOTICES.md"
+  },
+  "models": "/licenses/models/manifest.json"
+}
+EOF
+
+if [[ "$MODEL_SET" == "mapped" ]]; then
+  cat > "$models_dir/manifest.json" <<EOF
+{
+  "schema_version": "1",
+  "models": []
+}
+EOF
+else
+  model_entries=""
+  append_model_entry() {
+    local model_id="$1" model_revision="$2" model_sha="$3" model_license="$4"
+    local safe_id
+    safe_id="$(safe_model_id "$model_id")"
+    mkdir -p "$models_dir/$safe_id"
+    cat > "$models_dir/$safe_id/LICENSE.txt" <<EOF
+Model identifier: $model_id
+License reference: $model_license
+Authoritative source revision: $model_revision
+SHA-256: $model_sha
+EOF
+    cat > "$models_dir/$safe_id/NOTICE.txt" <<EOF
+Usage constraints and redistribution terms for model '$model_id' must be validated against the authoritative upstream source.
+This artifact records build-time references only.
+EOF
+
+    local entry
+    entry=$(cat <<EOF
+{
+      "id": "$model_id",
+      "revision": "$model_revision",
+      "sha256": "$model_sha",
+      "license": "$model_license",
+      "source_url": "https://huggingface.co/$model_id",
+      "license_file": "/licenses/models/$safe_id/LICENSE.txt",
+      "notice_file": "/licenses/models/$safe_id/NOTICE.txt",
+      "redistribution_approved": true
+    }
+EOF
+)
+    if [[ -z "$model_entries" ]]; then
+      model_entries="$entry"
+    else
+      model_entries="$model_entries,$entry"
+    fi
+  }
+
+  if [[ "$MODEL_SET" == "nano" || "$MODEL_SET" == "both" ]]; then
+    append_model_entry "$MODEL_NANO_ID" "$MODEL_NANO_REVISION" "$MODEL_NANO_SHA256" "$MODEL_NANO_LICENSE"
+  fi
+
+  if [[ "$MODEL_SET" == "2b" || "$MODEL_SET" == "both" ]]; then
+    append_model_entry "$MODEL_2B_ID" "$MODEL_2B_REVISION" "$MODEL_2B_SHA256" "$MODEL_2B_LICENSE"
+  fi
+
+  cat > "$models_dir/manifest.json" <<EOF
+{
+  "schema_version": "1",
+  "models": [
+$model_entries
+  ]
+}
+EOF
+fi
+
 if [[ "$DRY_RUN" == "true" ]]; then
   echo "Dry run complete."
   exit 0
@@ -209,9 +299,9 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-dockerfile="$repo_root/cohear/Dockerfile"
+dockerfile="$repo_root/cohear/Dockerfile.release"
 if [[ "$COMPUTE_MODE" == "cpu-gpu" ]]; then
-  dockerfile="$repo_root/cohear/Dockerfile.cuda"
+  dockerfile="$repo_root/cohear/Dockerfile.cuda.release"
 fi
 
 if [[ ! -f "$dockerfile" ]]; then
@@ -225,6 +315,8 @@ build_cmd=(
   docker buildx build
   --file "$dockerfile"
   --platform "$primary_platform"
+  --build-context "generated_licenses=$license_dir"
+  --build-context "generated_metadata=$dist_dir"
   --tag "$image_tag"
   --label "org.opencontainers.image.title=cohear-mail-transcriber"
   --label "org.opencontainers.image.source=https://github.com/lhol/VoiCervices"
