@@ -74,18 +74,18 @@
     {
       "name": "torch",
       "version_or_revision": "2.15.0+cpu",
-      "license_spdx": "LicenseRef-Torch-Upstream",
-      "license_text_file": null,
+      "license_spdx": "LicenseRef-PyTorch-Upstream",
+      "license_text_file": "../texts/PyTorch-LICENSE.txt",
       "source_url": "https://github.com/pytorch/pytorch",
-      "status": "needs-upstream-license-text"
+      "status": "upstream-license-text-included"
     },
     {
       "name": "numpy",
       "version_or_revision": "unpinned",
       "license_spdx": "LicenseRef-NumPy-Upstream",
-      "license_text_file": null,
+      "license_text_file": "../texts/NumPy-LICENSE.txt",
       "source_url": "https://github.com/numpy/numpy",
-      "status": "needs-upstream-license-text"
+      "status": "upstream-license-text-included"
     }
   ]
 }

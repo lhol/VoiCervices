@@ -61,6 +61,8 @@ Required verification before a release:
 5. Reconcile container base images and apt packages, including package copyright files
    where required.
 6. Verify model licenses and redistribution terms for every model shipped or bundled.
+7. Verify upstream redistribution permission for any cloned source repository that
+   does not expose a clear root license file in authoritative upstream evidence.
 
 ## Restrictions for Distributed Models and Images
 

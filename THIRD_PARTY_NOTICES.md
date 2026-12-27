@@ -22,18 +22,18 @@ the corresponding entries/texts in `third_party_licenses/`.
 
 | Component | Evidence | Declared version or range | License/notice status |
 |---|---|---|---|
-| MailKit | `CohearMailTranscriber/CohearMailTranscriber.csproj` | 5.1.0 | Not verified from repository evidence |
-| FastAPI | Unified and simple Python requirements | 0.115.6 | Not verified from repository evidence |
-| Uvicorn | Unified and simple Python requirements | 0.34.0 | Not verified from repository evidence |
-| HTTPX | Unified Python requirements | 0.28.1 | Not verified from repository evidence |
-| python-multipart | Unified and simple Python requirements | 0.0.20 | Not verified from repository evidence |
-| WebSockets | Simple Python requirements | 14.1 | Not verified from repository evidence |
-| Wyoming | Simple and VAD/streaming requirements | 1.6.1 or >=1.7,<2 | Not verified from repository evidence |
-| PySilero VAD | VAD and Wyoming requirements | >=2,<3 | Not verified from repository evidence |
-| PyTorch | `VoiceContainer/cohere-transcribe-containers/fast-cohere-transcribe/Dockerfile` | 2.15.0+cpu | Not verified from repository evidence |
-| Transformers | Same Dockerfile; pinned Git archive commit | commit 99072df78023800debf516bf7f37b92ba39ebfeb | Upstream license and notice text not yet verified |
-| Safetensors | Same Dockerfile | 0.8.0 | Not verified from repository evidence |
-| NumPy | Same Dockerfile | Unpinned in Dockerfile | Not verified from repository evidence |
+| MailKit | `CohearMailTranscriber/CohearMailTranscriber.csproj` | 5.1.0 | Mapped to MIT license text bundle entry |
+| FastAPI | Unified and simple Python requirements | 0.115.6 | Mapped to MIT license text bundle entry |
+| Uvicorn | Unified and simple Python requirements | 0.34.0 | Mapped to BSD-3-Clause license text bundle entry |
+| HTTPX | Unified Python requirements | 0.28.1 | Mapped to BSD-3-Clause license text bundle entry |
+| python-multipart | Unified and simple Python requirements | 0.0.20 | Mapped to Apache-2.0 license text bundle entry |
+| WebSockets | Simple Python requirements | 14.1 | Mapped to BSD-3-Clause license text bundle entry |
+| Wyoming | Simple and VAD/streaming requirements | 1.6.1 or >=1.7,<2 | Mapped to MIT license text bundle entry |
+| PySilero VAD | VAD and Wyoming requirements | >=2,<3 | Mapped to MIT license text bundle entry |
+| PyTorch | `VoiceContainer/cohere-transcribe-containers/fast-cohere-transcribe/Dockerfile` | 2.15.0+cpu | Upstream license text bundled; full upstream redistribution conditions still require release verification |
+| Transformers | Same Dockerfile; pinned Git archive commit | commit 99072df78023800debf516bf7f37b92ba39ebfeb | Mapped to Apache-2.0 license text bundle entry |
+| Safetensors | Same Dockerfile | 0.8.0 | Mapped to Apache-2.0 license text bundle entry |
+| NumPy | Same Dockerfile | Unpinned in Dockerfile | Upstream license text bundled; release-specific transitive verification still required |
 | FFmpeg | Dockerfiles and mail-transcriber setup scripts | System package or downloaded latest release/build | Binary-specific license/notice evidence not yet verified |
 
 ## Evidenced Runtime and Build Components
@@ -88,7 +88,6 @@ texts for:
 
 Still pending before final release distribution:
 
-- PyTorch upstream license text bundle entry completion
-- NumPy upstream license text bundle entry completion
-- FFmpeg variant-specific binary license text completion (Windows/Linux download origins)
-- fast-cohere-transcribe upstream license verification and text inclusion
+- fast-cohere-transcribe upstream project does not currently expose a clear root
+  repository license file in observed evidence; legal verification for source
+  redistribution remains required

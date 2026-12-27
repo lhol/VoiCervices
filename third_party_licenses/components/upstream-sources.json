@@ -11,26 +11,40 @@
     {
       "name": "nocdn/fast-cohere-transcribe",
       "version_or_revision": "FAST_COHERE_REF (build/runtime reference)",
-      "license_spdx": "LicenseRef-FastCohereTranscribe-Unverified",
-      "license_text_file": null,
+      "license_spdx": "LicenseRef-FastCohereTranscribe-UpstreamThirdParty",
+      "license_text_file": "../texts/fast-cohere-transcribe-THIRD_PARTY.md",
       "source_url": "https://github.com/nocdn/fast-cohere-transcribe",
-      "status": "needs-license-verification"
+      "status": "upstream-third-party-notice-included-no-root-license-detected"
     },
     {
       "name": "FFmpeg Windows binary (gyan.dev full build)",
       "version_or_revision": "latest downloaded by installer",
       "license_spdx": "LicenseRef-FFmpeg-Binary-Variant",
-      "license_text_file": null,
+      "license_text_file": "../texts/FFmpeg-COPYING.GPLv3.txt",
       "source_url": "https://www.gyan.dev/ffmpeg/builds/",
-      "status": "needs-variant-specific-license-text"
+      "status": "baseline-license-text-included-variant-terms-must-be-verified-per-download"
     },
     {
       "name": "FFmpeg Linux static binary (johnvansickle.com)",
       "version_or_revision": "ffmpeg-release-amd64-static latest downloaded by installer",
       "license_spdx": "LicenseRef-FFmpeg-Binary-Variant",
-      "license_text_file": null,
+      "license_text_file": "../texts/FFmpeg-COPYING.GPLv3.txt",
       "source_url": "https://johnvansickle.com/ffmpeg/releases/",
-      "status": "needs-variant-specific-license-text"
+      "status": "baseline-license-text-included-variant-terms-must-be-verified-per-download"
+    },
+    {
+      "name": "FFmpeg canonical LGPL text",
+      "version_or_revision": "FFmpeg upstream",
+      "license_spdx": "LGPL-2.1-only",
+      "license_text_file": "../texts/FFmpeg-COPYING.LGPLv2.1.txt",
+      "source_url": "https://github.com/FFmpeg/FFmpeg"
+    },
+    {
+      "name": "FFmpeg canonical GPL text",
+      "version_or_revision": "FFmpeg upstream",
+      "license_spdx": "GPL-3.0-only",
+      "license_text_file": "../texts/FFmpeg-COPYING.GPLv3.txt",
+      "source_url": "https://github.com/FFmpeg/FFmpeg"
     }
   ]
 }
