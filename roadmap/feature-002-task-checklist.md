@@ -39,9 +39,9 @@
 - **Dependencies:** F002-T02, F002-T04
 
 ### F002-T06 - Add public registry publication path
-- [ ] Define publish workflow (manual + tagged release modes).
-- [ ] Add optional signing/provenance/SBOM generation.
-- [ ] Add immutable tag and rollback policy.
+- [x] Define publish workflow (manual + tagged release modes).
+- [x] Add optional signing/provenance/SBOM generation.
+- [x] Add immutable tag and rollback policy.
 - **Effort:** 2-3 days
 - **Dependencies:** F002-T04, F002-T05
 

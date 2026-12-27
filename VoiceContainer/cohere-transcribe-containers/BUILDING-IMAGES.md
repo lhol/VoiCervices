@@ -77,7 +77,36 @@ No automatic triggers are configured:
 - `image_version`
 - `image_repository`
 - `push_images` (optional publish)
+- `publish_mode`: `manual` or `tagged-release`
 - model approval and digest/license inputs for `nano`, `2b`, `both`
+- `generate_sbom`
+- `generate_provenance` (requires `push_images=true`)
+- `sign_images` (requires `push_images=true`)
+
+### Publish modes
+
+- `manual`: run from any selected ref for ad-hoc image builds or refreshes.
+- `tagged-release`: requires running from a `v<semver>` tag and requires `image_version` to match the tag version.
+
+## Immutable Tags and Rollback
+
+- Release images must use immutable tags in this form:
+  - `<repository>:<model-set>-<compute-mode>-v<semver>`
+- `latest`-style aliases are pointers only and are not rollback targets.
+- Rollback must reference a previous immutable semver tag and digest.
+- For each release, keep these artifacts:
+  - `build-metadata.json`
+  - `buildx-metadata.json`
+  - `image-digest.txt`
+  - `sbom.spdx.json` (if enabled)
+  - license manifests under `dist/.../licenses/`
+
+Recommended rollback procedure:
+
+1. Select the previously validated immutable tag + digest.
+2. Verify its retained metadata/license artifacts.
+3. Re-point deployment manifests to that immutable reference.
+4. Record rollback reason and target digest in release notes.
 
 ### What the workflow does
 

@@ -38,6 +38,29 @@ on:
         required: true
         default: false
         type: boolean
+      publish_mode:
+        description: "Publication mode"
+        required: true
+        default: "manual"
+        type: choice
+        options:
+          - manual
+          - tagged-release
+      generate_sbom:
+        description: "Generate SBOM artifact(s)"
+        required: true
+        default: true
+        type: boolean
+      generate_provenance:
+        description: "Generate build provenance attestation (requires push)"
+        required: true
+        default: false
+        type: boolean
+      sign_images:
+        description: "Sign pushed images with keyless Cosign (requires push)"
+        required: true
+        default: false
+        type: boolean
       model_nano_id:
         description: "Required for nano/both (canonical model id)"
         required: false
@@ -91,6 +114,8 @@ permissions:
   contents: read
   actions: read
   packages: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: manual-image-matrix-${{ github.ref }}
@@ -158,6 +183,45 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate publish mode and tag policy
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          publish_mode="${{ github.event.inputs.publish_mode }}"
+          push_images="${{ github.event.inputs.push_images }}"
+          image_version="${{ github.event.inputs.image_version }}"
+
+          if [[ "$publish_mode" == "tagged-release" ]]; then
+            if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+              echo "tagged-release mode requires running this workflow from a tag ref." >&2
+              exit 2
+            fi
+            if [[ "${GITHUB_REF_NAME}" != v* ]]; then
+              echo "tagged-release mode requires tag names in the form v<semver>." >&2
+              exit 2
+            fi
+            expected_version="${GITHUB_REF_NAME#v}"
+            if [[ "$expected_version" != "$image_version" ]]; then
+              echo "image_version '$image_version' must match release tag version '$expected_version' in tagged-release mode." >&2
+              exit 2
+            fi
+            if [[ "$push_images" != "true" ]]; then
+              echo "tagged-release mode requires push_images=true." >&2
+              exit 2
+            fi
+          fi
+
+          if [[ "${{ github.event.inputs.generate_provenance }}" == "true" && "$push_images" != "true" ]]; then
+            echo "generate_provenance=true requires push_images=true." >&2
+            exit 2
+          fi
+
+          if [[ "${{ github.event.inputs.sign_images }}" == "true" && "$push_images" != "true" ]]; then
+            echo "sign_images=true requires push_images=true." >&2
+            exit 2
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -204,12 +268,63 @@ jobs:
 
           ./scripts/image-build-linux.sh "${args[@]}"
 
+      - name: Read image digest
+        id: read-digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest_file="VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/image-digest.txt"
+          if [[ -f "$digest_file" ]]; then
+            digest="$(cat "$digest_file" | tr -d '\r\n' || true)"
+            if [[ -n "$digest" ]]; then
+              echo "digest=$digest" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Install Syft
+        if: ${{ github.event.inputs.generate_sbom == 'true' }}
+        uses: anchore/sbom-action/download-syft@v0
+
+      - name: Generate SBOM
+        if: ${{ github.event.inputs.generate_sbom == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out_dir="VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}"
+          image_ref="${IMAGE_REPOSITORY}:${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${IMAGE_VERSION}"
+          syft "${image_ref}" -o spdx-json > "${out_dir}/sbom.spdx.json"
+
+      - name: Attest build provenance
+        if: ${{ github.event.inputs.generate_provenance == 'true' && steps.read-digest.outputs.digest != '' }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ github.event.inputs.image_repository }}
+          subject-digest: ${{ steps.read-digest.outputs.digest }}
+          push-to-registry: true
+
+      - name: Install Cosign
+        if: ${{ github.event.inputs.sign_images == 'true' && steps.read-digest.outputs.digest != '' }}
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign image (keyless)
+        if: ${{ github.event.inputs.sign_images == 'true' && steps.read-digest.outputs.digest != '' }}
+        shell: bash
+        env:
+          COSIGN_YES: "true"
+        run: |
+          set -euo pipefail
+          image_ref="${IMAGE_REPOSITORY}:${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${IMAGE_VERSION}@${{ steps.read-digest.outputs.digest }}"
+          cosign sign "$image_ref"
+
       - name: Upload build metadata and license artifacts
         uses: actions/upload-artifact@v4
         with:
           name: image-build-artifacts-${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}
           path: |
             VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/build-metadata.json
+            VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/buildx-metadata.json
+            VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/image-digest.txt
             VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/licenses/manifest.json
             VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/licenses/models/manifest.json
+            VoiceContainer/cohere-transcribe-containers/dist/${{ matrix.model_set }}-${{ matrix.compute_mode }}-v${{ github.event.inputs.image_version }}/sbom.spdx.json
           if-no-files-found: error

@@ -248,6 +248,7 @@ if ($ComputeMode -eq "cpu-gpu") {
 }
 
 $buildContext = Join-Path $repoRoot "cohear"
+$buildxMetadataFile = Join-Path $distDir "buildx-metadata.json"
 
 $cohearRef = if ([string]::IsNullOrWhiteSpace($env:COHEAR_REF)) { "master" } else { $env:COHEAR_REF }
 
@@ -257,6 +258,7 @@ $dockerArgs = @(
     "--platform", $primaryPlatform,
     "--build-context", "generated_licenses=$licenseDir",
     "--build-context", "generated_metadata=$distDir",
+    "--metadata-file", $buildxMetadataFile,
     "--tag", $imageTag,
     "--label", "org.opencontainers.image.title=cohear-mail-transcriber",
     "--label", "org.opencontainers.image.source=https://github.com/lhol/VoiCervices",
@@ -304,6 +306,23 @@ Write-Host "Building image: $imageTag"
 & docker @dockerArgs
 if ($LASTEXITCODE -ne 0) {
     throw "Docker build failed with exit code $LASTEXITCODE."
+}
+
+if (Test-Path -Path $buildxMetadataFile -PathType Leaf) {
+    try {
+        $metadataJson = Get-Content -Path $buildxMetadataFile -Raw | ConvertFrom-Json
+        $digest = $metadataJson.'containerimage.digest'
+        if ([string]::IsNullOrWhiteSpace($digest) -and $metadataJson.'containerimage.descriptor') {
+            $digest = $metadataJson.'containerimage.descriptor'.digest
+        }
+        if (-not [string]::IsNullOrWhiteSpace($digest)) {
+            Set-Content -Path (Join-Path $distDir "image-digest.txt") -Value $digest -Encoding UTF8
+            Write-Host "Resolved image digest: $digest"
+        }
+    }
+    catch {
+        Write-Warning "Could not parse buildx metadata file '$buildxMetadataFile': $($_.Exception.Message)"
+    }
 }
 
 Write-Host "Build completed: $imageTag"

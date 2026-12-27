@@ -310,6 +310,7 @@ if [[ ! -f "$dockerfile" ]]; then
 fi
 
 build_context="$repo_root/cohear"
+buildx_metadata_file="$dist_dir/buildx-metadata.json"
 declare -a build_cmd
 build_cmd=(
   docker buildx build
@@ -317,6 +318,7 @@ build_cmd=(
   --platform "$primary_platform"
   --build-context "generated_licenses=$license_dir"
   --build-context "generated_metadata=$dist_dir"
+  --metadata-file "$buildx_metadata_file"
   --tag "$image_tag"
   --label "org.opencontainers.image.title=cohear-mail-transcriber"
   --label "org.opencontainers.image.source=https://github.com/lhol/VoiCervices"
@@ -358,5 +360,16 @@ build_cmd+=("$build_context")
 
 echo "Building image: $image_tag"
 "${build_cmd[@]}"
+
+if [[ -f "$buildx_metadata_file" ]]; then
+  image_digest="$(sed -n 's/.*"containerimage.digest"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$buildx_metadata_file" | head -n1)"
+  if [[ -z "$image_digest" ]]; then
+    image_digest="$(sed -n 's/.*"containerimage.descriptor"[[:space:]]*:[[:space:]]*{.*"digest"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$buildx_metadata_file" | head -n1)"
+  fi
+  if [[ -n "$image_digest" ]]; then
+    echo "$image_digest" > "$dist_dir/image-digest.txt"
+    echo "Resolved image digest: $image_digest"
+  fi
+fi
 
 echo "Build completed: $image_tag"

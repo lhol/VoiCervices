@@ -40,6 +40,7 @@ Provide a unified build/release pipeline plus local scripts that generate contai
   1. feature/code releases without image publication;
   2. image refresh runs caused by upstream base-package updates.
 - The manual workflow must accept operator-selected matrix scope and publish mode, so only required variants are built.
+- In `tagged-release` mode, the workflow must validate that the selected tag matches `v<image-version>` and publish only immutable semver tags.
 
 ## Design Notes
 
