@@ -76,3 +76,19 @@ release-ready evidence:
 
 Until those placeholders are completed with evidence, they must remain visible in
 release review and must not be represented as a completed transitive-license audit.
+
+## Current Bundle Coverage Snapshot
+
+The `third_party_licenses/` bundle currently includes mapped distributable license
+texts for:
+
+- MIT-covered components (MailKit, FastAPI, Wyoming, PySilero VAD baseline mapping)
+- BSD-3-Clause components (Uvicorn, HTTPX, WebSockets baseline mapping)
+- Apache-2.0 components (Cohere models, python-multipart, Transformers, Safetensors, cohear upstream)
+
+Still pending before final release distribution:
+
+- PyTorch upstream license text bundle entry completion
+- NumPy upstream license text bundle entry completion
+- FFmpeg variant-specific binary license text completion (Windows/Linux download origins)
+- fast-cohere-transcribe upstream license verification and text inclusion

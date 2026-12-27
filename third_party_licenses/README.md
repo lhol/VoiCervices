@@ -20,3 +20,7 @@ This folder is the canonical source for third-party license texts that must be d
 
 Build scripts package this directory into image artifacts under `/licenses/third_party`.
 `THIRD_PARTY_NOTICES.md` remains the human-readable inventory; this folder contains distributable license texts.
+
+## Verification note
+
+Some components remain marked with `LicenseRef-*` or `needs-*` status until upstream license text verification is completed (for example variant-specific FFmpeg binaries and packages with non-standard/compound licensing such as PyTorch and NumPy).

@@ -5,20 +5,20 @@ This checklist tracks components that must have distributable license text entri
 ## Status
 
 - [x] Cohere model repositories (`cohere-transcribe-2.0-nano`, `cohere-transcribe-2.0`) mapped to Apache-2.0 text.
-- [ ] MailKit (NuGet)
-- [ ] FastAPI
-- [ ] Uvicorn
-- [ ] HTTPX
-- [ ] python-multipart
-- [ ] WebSockets
-- [ ] Wyoming
-- [ ] PySilero VAD
+- [x] MailKit (NuGet)
+- [x] FastAPI
+- [x] Uvicorn
+- [x] HTTPX
+- [x] python-multipart
+- [x] WebSockets
+- [x] Wyoming
+- [x] PySilero VAD
 - [ ] PyTorch
-- [ ] Transformers
-- [ ] Safetensors
+- [x] Transformers
+- [x] Safetensors
 - [ ] NumPy
 - [ ] FFmpeg binary distribution license text
-- [ ] cohear upstream repository license text
+- [x] cohear upstream repository license text
 - [ ] fast-cohere-transcribe upstream repository license text
 - [ ] Base image and OS package notice strategy per release variant
 

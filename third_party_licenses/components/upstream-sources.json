@@ -1,0 +1,36 @@
+{
+  "component_group": "Upstream source repositories and binary origins",
+  "components": [
+    {
+      "name": "5z3f/cohear",
+      "version_or_revision": "COHEAR_REF (build arg, default master)",
+      "license_spdx": "Apache-2.0",
+      "license_text_file": "../texts/Apache-2.0.txt",
+      "source_url": "https://github.com/5z3f/cohear"
+    },
+    {
+      "name": "nocdn/fast-cohere-transcribe",
+      "version_or_revision": "FAST_COHERE_REF (build/runtime reference)",
+      "license_spdx": "LicenseRef-FastCohereTranscribe-Unverified",
+      "license_text_file": null,
+      "source_url": "https://github.com/nocdn/fast-cohere-transcribe",
+      "status": "needs-license-verification"
+    },
+    {
+      "name": "FFmpeg Windows binary (gyan.dev full build)",
+      "version_or_revision": "latest downloaded by installer",
+      "license_spdx": "LicenseRef-FFmpeg-Binary-Variant",
+      "license_text_file": null,
+      "source_url": "https://www.gyan.dev/ffmpeg/builds/",
+      "status": "needs-variant-specific-license-text"
+    },
+    {
+      "name": "FFmpeg Linux static binary (johnvansickle.com)",
+      "version_or_revision": "ffmpeg-release-amd64-static latest downloaded by installer",
+      "license_spdx": "LicenseRef-FFmpeg-Binary-Variant",
+      "license_text_file": null,
+      "source_url": "https://johnvansickle.com/ffmpeg/releases/",
+      "status": "needs-variant-specific-license-text"
+    }
+  ]
+}
