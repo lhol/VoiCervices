@@ -35,7 +35,7 @@ Provide a unified build/release pipeline plus local scripts that generate contai
 ## Design Notes
 
 - `none(mapped)` images must run without bundled model weights and require explicit model volume mapping.
-- `both` images must include both model families only if redistribution terms permit it; otherwise produce pull-on-first-run behavior.
+- `both` images must include both model families only after each family's independent redistribution approval and digest verification pass; no pull-on-first-run substitute is permitted.
 - `cpu-gpu` variants must clearly declare host requirements (NVIDIA runtime/toolkit).
 
 ## Canonical Image Variant Taxonomy and Tags
@@ -47,13 +47,237 @@ The build matrix is authoritative and uses two required dimensions:
 | Dimension | Canonical value | Meaning |
 |---|---|---|
 | Model set | `mapped` | No model weights are bundled. A host model directory must be mounted. This is the implementation spelling for `none(mapped)` in the task checklist. |
-| Model set | `nano` | The nano model family is bundled or preloaded in the image only after the model license and redistribution path are approved. |
-| Model set | `2b` | The 2B model family is bundled or preloaded in the image only after the model license and redistribution path are approved. |
-| Model set | `both` | Both nano and 2B model families are present or available through the approved image-loading policy. |
+| Model set | `nano` | The nano model family is bundled in the image only after the model license and redistribution path are approved. |
+| Model set | `2b` | The 2B model family is bundled in the image only after the model license and redistribution path are approved. |
+| Model set | `both` | Both nano and 2B model families are bundled only after each family's independent approval and digest verification pass. |
 | Compute mode | `cpu` | CPU-only runtime. No NVIDIA device or CUDA-capable image payload is required. |
 | Compute mode | `cpu-gpu` | GPU-capable runtime. The image contains or can resolve the required CUDA/Cohear components and expects an NVIDIA host. |
 
 F002-T02 is responsible for the exact model inclusion and license policy. F002-T01 defines only the identifiers that every later build, script, workflow, and release artifact must consume. `none(mapped)` is a human description, not a tag token.
+
+## Shared Build Metadata and Manifest Policy
+
+F002-T03 and F002-T04 must consume one machine-readable build contract; scripts and CI must not maintain separate variant lists. The contract is generated from the canonical taxonomy in F002-T01 and has the same meaning in local builds and GitHub Actions.
+
+### Authoritative build contract
+
+Each build invocation must resolve exactly these inputs:
+
+| Key | Type | Required | Allowed values or format | Consumer |
+|---|---|---:|---|---|
+| `MODEL_SET` | string | Yes | `mapped`, `nano`, `2b`, `both` | scripts, Docker build args, OCI labels, manifest |
+| `COMPUTE_MODE` | string | Yes | `cpu`, `cpu-gpu` | scripts, Docker build args, OCI labels, manifest |
+| `IMAGE_VERSION` | SemVer string | Yes | `<major>.<minor>.<patch>` | OCI `org.opencontainers.image.version`, release tags |
+| `IMAGE_REPOSITORY` | string | Yes | Registry/namespace/repository; default `ghcr.io/lhol/cohear-mail-transcriber` | local build and publish |
+| `IMAGE_REVISION` | string | Yes | Full Git commit SHA | OCI `org.opencontainers.image.revision`, metadata |
+| `IMAGE_PLATFORMS` | ordered list | Yes | CPU: `linux/amd64,linux/arm64`; GPU: `linux/amd64` | Buildx and final manifest |
+| `LICENSE_MANIFEST` | path | Yes | Repository-relative path to the image license manifest source | Docker build, image label, release artifact |
+
+Build tools must fail before a Docker build or registry action when:
+
+- `MODEL_SET` or `COMPUTE_MODE` is unknown.
+- `IMAGE_VERSION` is not canonical SemVer.
+- a GPU build requests `linux/arm64`.
+- a bundled-model variant does not pass the model-inclusion gate in this section.
+- a license manifest is missing or omits an exact SPDX expression or upstream notice source for a bundled component.
+
+### Generated build manifest
+
+F002-T03 must write a build manifest at `dist/<model_set>-<compute_mode>-v<IMAGE_VERSION>/build-metadata.json`. F002-T04 must place the same data at the release-artifact root for each matrix combination. The JSON must contain these stable fields:
+
+```json
+{
+  "schema_version": "1",
+  "model_set": "mapped",
+  "compute_mode": "cpu",
+  "image_version": "1.0.0",
+  "image_revision": "<full-git-sha>",
+  "image_repository": "ghcr.io/lhol/cohear-mail-transcriber",
+  "platforms": ["linux/amd64", "linux/arm64"],
+  "model_inclusion": "operator-mapped",
+  "model_ids": [],
+  "license_manifest": "/licenses/manifest.json",
+  "image_tag": "ghcr.io/lhol/cohear-mail-transcriber:mapped-cpu-v1.0.0"
+}
+```
+
+Rules for the manifest:
+
+- `schema_version` is fixed at `1` for F002.
+- `model_inclusion` is one of `operator-mapped`, `bundled-nano`, `bundled-2b`, `bundled-both`, and must agree with `model_set`.
+- `model_ids` contains the canonical repository/model identifiers actually included or mapped; it is `[]` for `mapped`.
+- `platforms` contains only canonical OCI platform strings and matches the platform rules above.
+- `image_tag` is the exact canonical immutable release tag.
+- `image_revision` is the full commit SHA; a platform-specific builder artifact must also inherit the same revision.
+- The manifest must be included as a release artifact and copied into each image as `/metadata/build-metadata.json`.
+
+The build manifest, immutable image tag, OCI labels, and image contents must be generated from the same values in one build invocation. Separate hand-written copies are prohibited.
+
+## Model Inclusion Policy
+
+The model set controls image payload behavior, not merely the tag name.
+
+| `MODEL_SET` | Inclusion behavior | Build gate | Runtime behavior | `model_ids` |
+|---|---|---|---|---|
+| `mapped` | Bundle no model weights, tokenizer files, or model download payloads. | Build and publish may proceed only when no model artifact is copied under `/models`, `/app/models`, or another model payload directory. | Operator mounts a host model directory at `COHEAR_MODEL_PATH`; startup fails when the required mapped model is absent. | `[]` |
+| `nano` | Bundle only the explicitly approved nano model artifacts. | `MODEL_NANO_APPROVED=true`, authoritative model ID and exact source revision, checksum, license SPDX expression or valid license identifier, redistribution approval, and notice source are all required. | Runtime selects the bundled nano model; it must not download a different model or silently fall back. | One canonical nano model ID |
+| `2b` | Bundle only the explicitly approved 2B model artifacts. | `MODEL_2B_APPROVED=true`, authoritative model ID and exact source revision, checksum, license SPDX expression or valid license identifier, redistribution approval, and notice source are all required. | Runtime selects the bundled 2B model; it must not download a different model or silently fall back. | One canonical 2B model ID |
+| `both` | Bundle only the separately approved nano and 2B model artifacts. | Both model-specific approval gates must pass independently; each model needs its own revision, checksum, license, redistribution approval, and notice. | Runtime exposes both model choices and must never treat a missing or unverified payload as present. | Two canonical model IDs |
+
+For this policy, “none(mapped)” and `mapped` are synonymous. `none(mapped)` is descriptive documentation only and must not be written into tags, `MODEL_SET`, OCI labels, JSON fields, or environment variables.
+
+### Mandatory model verification fields
+
+F002-T03 and F002-T04 must surface model build inputs with these names:
+
+```text
+MODEL_NANO_ID
+MODEL_NANO_REVISION
+MODEL_NANO_SHA256
+MODEL_NANO_LICENSE
+MODEL_NANO_APPROVED
+
+MODEL_2B_ID
+MODEL_2B_REVISION
+MODEL_2B_SHA256
+MODEL_2B_LICENSE
+MODEL_2B_APPROVED
+```
+
+Implementation rules:
+
+- `*_ID` is the canonical source-repository/model identifier, not a display name.
+- `*_REVISION` is an exact commit/revision or immutable artifact identifier; floating branches and mutable tags are forbidden.
+- `*_SHA256` is the lowercase 64-character SHA-256 digest of the exact model artifact or archive.
+- `*_LICENSE` is a verified SPDX expression when available, or `LicenseRef-<stable-name>` in the image license manifest with an authoritative source URL and retained notice text.
+- `*_APPROVED` is `true` only after the SEC-LIC release check confirms redistribution and model-use terms.
+- Multi-file model directories require a SHA-256 manifest with paths and digests. The top-level `*_SHA256` may be the digest of that manifest.
+- Pull-on-first-run is not an image inclusion mechanism for F002. It is not a substitute for a bundled or explicitly mapped model and must not be described as successful bundling.
+
+### Model inclusion decision
+
+The build system must implement this order:
+
+1. Validate the model set and compute mode.
+2. For `mapped`, verify that no weight-bearing model artifacts are copied and emit an empty `model_ids` list.
+3. For `nano`, `2b`, or `both`, verify each selected model approval, source revision, and digest.
+4. Build a license manifest entry for every selected model.
+5. Build the image and copy `/metadata/build-metadata.json`.
+6. Label the image with `io.cohear.model-set` and `io.cohear.model-license-state`.
+7. Publish only after the image labels and build manifest agree with `model_set`.
+
+An unverified model license or digest is a hard build failure. The fallback is `mapped`, not an implicit model download or undeclared bundle.
+
+## License Metadata and Injection Policy
+
+License metadata must describe three independent components: project-owned application code, third-party dependencies, and bundled models.
+
+### Required OCI labels
+
+Local and CI builds must apply these labels:
+
+```text
+org.opencontainers.image.licenses=<SPDX expression for verified image software; use MIT for project-owned MIT baseline>
+io.cohear.app-license=MIT
+io.cohear.third-party-license-manifest=/licenses/THIRD_PARTY_NOTICES.md
+io.cohear.model-license-state=none-mapped|verified-nano|verified-2b|verified-both
+io.cohear.model-license-manifest=/licenses/models/manifest.json
+io.cohear.license-manifest=/licenses/manifest.json
+```
+
+Label rules:
+
+- `org.opencontainers.image.licenses` is not a catch-all model-license field. Use a valid SPDX expression for the verified software payload. The project baseline is `MIT`; add third-party SPDX expressions only after the exact package inventory is verified.
+- `io.cohear.app-license=MIT` identifies the project-owned code and documentation license in `LICENSE`.
+- `io.cohear.third-party-license-manifest` points to the in-image file containing third-party notices and attribution evidence.
+- `io.cohear.model-license-state` must agree with `MODEL_SET`: `none-mapped` for `mapped`, `verified-nano` for `nano`, `verified-2b` for `2b`, and `verified-both` for `both`.
+- `io.cohear.model-license-manifest=/licenses/models/manifest.json` is present for every image. For `mapped`, it must contain an empty `models` array and no model-weight license claim.
+- `io.cohear.license-manifest=/licenses/manifest.json` is the machine-readable index for license-related image files.
+
+The existing F002-T01 label keys remain mandatory:
+
+```text
+org.opencontainers.image.title
+org.opencontainers.image.source
+org.opencontainers.image.version
+org.opencontainers.image.revision
+org.opencontainers.image.licenses
+io.cohear.model-set
+io.cohear.compute-mode
+io.cohear.platform
+```
+
+### Image filesystem injection points
+
+F002-T05 must create and copy these paths in every final image:
+
+| Path | Required content | `mapped` | Bundled model variants |
+|---|---|---|---|
+| `/licenses/LICENSE` | Exact project `LICENSE` text | Required | Required |
+| `/licenses/THIRD_PARTY_NOTICES.md` | Third-party and system-package notices for the resolved image contents | Required | Required |
+| `/licenses/manifest.json` | Machine-readable index with application, third-party, and model license entries | Required | Required |
+| `/licenses/models/manifest.json` | Model license index; empty for `mapped` | Empty `models` array | One entry for `nano`/`2b`; two entries for `both` |
+| `/licenses/models/<model-id>/LICENSE.txt` | Exact license text or authoritative license copy | Not present | Required for each bundled model |
+| `/licenses/models/<model-id>/NOTICE.txt` | Attribution, usage constraints, and upstream notice text | Not present | Required for each bundled model |
+| `/metadata/build-metadata.json` | Generated build manifest | Required | Required |
+
+`<model-id>` must be a safe lowercase path component derived from the canonical model identifier. A build must reject identifiers that escape the `/licenses/models/` root or collide with another model.
+
+The license files must be copies of repository/build inputs, not runtime-generated placeholders. Docker build args may supply a license source, revision, checksum, and target path, but they must not synthesize an upstream license. Missing source text fails the build.
+
+### Release artifact injection points
+
+F002-T05 and F002-T06 must publish these files alongside every image tag or release:
+
+- `LICENSE`
+- `THIRD_PARTY_NOTICES.md`
+- `build-metadata.json`
+- `licenses/manifest.json`
+- `licenses/models/manifest.json`
+- `sbom.spdx.json` or a supported SBOM format chosen by F002-T06
+- Bundled model license and notice files, preserving the `/licenses/models/<model-id>/` layout
+
+Release artifacts must use the exact image version and revision from the build invocation. The release manifest must list every model, license identifier, source URL, revision, and SHA-256 digest. A release with a bundled model and missing model notice fails the publish gate.
+
+### JSON manifest shapes
+
+The image license index must use this top-level shape:
+
+```json
+{
+  "schema_version": "1",
+  "app": {
+    "license": "MIT",
+    "file": "/licenses/LICENSE"
+  },
+  "third_party": {
+    "file": "/licenses/THIRD_PARTY_NOTICES.md"
+  },
+  "models": "/licenses/models/manifest.json"
+}
+```
+
+The model license index must use this shape:
+
+```json
+{
+  "schema_version": "1",
+  "models": [
+    {
+      "id": "<canonical-model-id>",
+      "revision": "<exact-revision>",
+      "sha256": "<64-character digest>",
+      "license": "<SPDX expression or LicenseRef-name>",
+      "source_url": "<authoritative-model-source-url>",
+      "license_file": "/licenses/models/<safe-model-id>/LICENSE.txt",
+      "notice_file": "/licenses/models/<safe-model-id>/NOTICE.txt",
+      "redistribution_approved": true
+    }
+  ]
+}
+```
+
+For `mapped`, `"models"` is exactly `[]`. No model entry may claim redistribution approval unless it passed SEC-LIC and the exact artifact digest is recorded.
 
 ### Repository and tag format
 

@@ -15,8 +15,8 @@
 - **Dependencies:** F001 complete
 
 ### F002-T02 - Create shared build metadata and manifests
-- [ ] Define model inclusion policy (`none(mapped)`, `nano`, `2b`, `both`).
-- [ ] Define license metadata labels and artifact injection points.
+- [x] Define model inclusion policy (`none(mapped)`, `nano`, `2b`, `both`).
+- [x] Define license metadata labels and artifact injection points.
 - **Effort:** 1-2 days
 - **Dependencies:** F002-T01
 

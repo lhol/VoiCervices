@@ -95,3 +95,4 @@ Update this section as execution continues.
 - 2026-12-27: IntegrityReviewer re-review for F001-T07 returned PASS with no unresolved findings.
 - 2026-12-27: BuildValidator validation for Feature 001 returned GREEN; no blockers for starting Feature 002.
 - 2026-12-27: Dispatched F002-T01 to TaskExecutor; defined canonical `mapped|nano|2b|both` model-set and `cpu|cpu-gpu` compute taxonomy, repository/tag grammar, OCI platform rules, labels, compatibility matrix, and host preflight requirements in `roadmap/feature-002-one-drive-docker-install.md`; execution board status set to done.
+- 2026-12-27: Dispatched F002-T02 to TaskExecutor; added implementation-ready shared build metadata, model inclusion and verification gates, OCI/license labels, and image/release license injection policy to `roadmap/feature-002-one-drive-docker-install.md`; marked F002-T02 done in the checklist and execution board.
