@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1.7
+ARG COHEAR_BASE_IMAGE=ghcr.io/lhol/cohear-mail-transcriber:mapped-cpu-v0.1.0
+FROM ${COHEAR_BASE_IMAGE} AS cohear_base
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY src/CohearBotTranscribe/CohearBotTranscribe.csproj ./
+RUN dotnet restore
+COPY src/CohearBotTranscribe/. ./
+RUN dotnet publish -c Release -o /out
+
+FROM mcr.microsoft.com/dotnet/runtime:8.0
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+RUN if ! id -u app >/dev/null 2>&1; then useradd --system --uid 10001 --create-home app; fi
+WORKDIR /app
+COPY --from=build /out/ ./
+COPY --from=cohear_base /usr/local/bin/cohear /opt/cohear/cohear
+COPY --from=cohear_base /opt/cohear/models /opt/cohear/models
+COPY --from=generated_licenses / /licenses
+COPY --from=generated_metadata /build-metadata.json /metadata/build-metadata.json
+RUN chmod 0555 /opt/cohear/cohear || true
+USER app
+ENTRYPOINT ["dotnet", "CohearBotTranscribe.dll"]
+

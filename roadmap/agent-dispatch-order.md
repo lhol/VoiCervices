@@ -66,19 +66,7 @@ This file defines how tasks are delegated to agents, in what order, and with wha
 8. F003 validation -> BuildValidator
 9. F003 review -> IntegrityReviewer
 
-## Wave 4 - Feature 004 Avalonia UI
-
-1. F004-T01 -> TaskExecutor
-2. F004-T02 -> TaskExecutor
-3. F004-T03 -> TaskExecutor
-4. F004-T04 -> TaskExecutor
-5. F004-T05 -> TaskExecutor
-6. F004-T06 -> TaskExecutor
-7. F004-T07 -> TaskExecutor
-8. F004 validation -> BuildValidator
-9. F004 review -> IntegrityReviewer
-
-## Wave 5 - Feature 005 CohearBotTranscribe
+## Wave 4 - Feature 005 CohearBotTranscribe
 
 1. F005-T01 -> TaskExecutor
 2. F005-T02 -> TaskExecutor
@@ -90,6 +78,18 @@ This file defines how tasks are delegated to agents, in what order, and with wha
 8. F005-T08 -> TaskExecutor
 9. F005 validation -> BuildValidator
 10. F005 review -> IntegrityReviewer
+
+## Wave 5 - Feature 004 Avalonia UI
+
+1. F004-T01 -> TaskExecutor
+2. F004-T02 -> TaskExecutor
+3. F004-T03 -> TaskExecutor
+4. F004-T04 -> TaskExecutor
+5. F004-T05 -> TaskExecutor
+6. F004-T06 -> TaskExecutor
+7. F004-T07 -> TaskExecutor
+8. F004 validation -> BuildValidator
+9. F004 review -> IntegrityReviewer
 
 ## Wave 6 - Release Candidate
 
@@ -123,3 +123,7 @@ Update this section as execution continues.
 - 2026-12-28: Feature 2 status reviewed: all F002 tasks are complete except the remaining manual GitHub workflow publish-path verification step in F002-T07 (`in_progress`), which is intentionally deferred.
 - 2026-12-28: Implemented and completed Feature 3 tasks F003-T01 through F003-T07: cross-platform one-stop runtime scripts (`run-one-stop-linux.sh`, `run-one-stop-macos.sh`, `run-one-stop-windows.ps1`), profile-driven env generation (`dev/test/prod`), mapped-model bootstrap logic, backend preflight diagnostics, and one-stop docs updates.
 - 2026-12-28: Extended Feature 3 runtime contract with `status` command and updated specification, user guide, and operations runbook accordingly.
+- 2026-12-28: Reordered execution waves to prioritize Feature 005 before Feature 004 and started F005-T01 by creating the initial `CohearBotTranscribe/` baseline clone from `CohearMailTranscriber/`.
+- 2026-12-28: Completed F005-T01 baseline validation: `dotnet build` succeeds for `src/CohearBotTranscribe/CohearBotTranscribe.csproj`, key runtime scripts parse, and one-stop `prepare` flow succeeds.
+- 2026-12-28: Completed F005-T02 through F005-T07 by implementing shared channel-processing core, adapter contract (`IMessageChannelAdapter`), JSON inbox/outbox provider lifecycle, deterministic media normalization to mono WAV 16 kHz, and channel-isolated execution for WhatsApp/Threema/Discord.
+- 2026-12-28: Completed F005-T08 docs+validation by replacing `CohearBotTranscribe/README.md` with operational contract docs and validating end-to-end ingest -> normalize -> transcribe -> reply flows for WhatsApp, Threema, and Discord using controlled adapter fixtures.

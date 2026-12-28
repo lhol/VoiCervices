@@ -14,9 +14,9 @@
 - Confirm English-only working-doc/code policy.
 
 ### Tasks
-- Approve [feature-001-task-checklist.md](./feature-001-task-checklist.md) through [feature-004-task-checklist.md](./feature-004-task-checklist.md).
+- Approve [feature-001-task-checklist.md](./feature-001-task-checklist.md) through [feature-005-task-checklist.md](./feature-005-task-checklist.md).
 - Assign owners for each feature stream.
-- Create milestone tracking board with F001-F004 and task IDs.
+- Create milestone tracking board with F001-F005 and task IDs.
 
 ### Exit Gate
 - Scope and ownership approved.
@@ -86,14 +86,35 @@
 
 ---
 
-## Phase 4 - Avalonia Control Center (Sprints 7-9)
+## Phase 4 - CohearBotTranscribe Multi-Channel Delivery (Sprints 7-9)
+
+### Scope
+- Execute all Feature 005 tasks.
+
+### Planned Window
+- **Start:** Sprint 7 Week 1
+- **End:** Sprint 9 Week 2
+
+### Critical Outputs
+- New `CohearBotTranscribe` project baseline cloned/streamlined from `CohearMailTranscriber`.
+- Working inbound channel adapters for WhatsApp, Threema, and Discord.
+- Media normalization path to mono WAV 16 kHz before transcription handoff to `cohear`.
+- Streamlined operational documentation split into shared and channel-specific sections.
+
+### Gate Criteria
+- F005 exit criteria passed.
+- End-to-end ingest -> normalize -> transcribe -> reply flows validated for supported channels.
+
+---
+
+## Phase 5 - Avalonia Control Center (Sprints 10-12)
 
 ### Scope
 - Execute all Feature 004 tasks.
 
 ### Planned Window
-- **Start:** Sprint 7 Week 1
-- **End:** Sprint 9 Week 2
+- **Start:** Sprint 10 Week 1
+- **End:** Sprint 12 Week 2
 
 ### Critical Outputs
 - Cross-platform Avalonia app with ENV editor, secure secret workflow, runtime controls, and log viewer.
@@ -105,10 +126,10 @@
 
 ---
 
-## Phase 5 - Hardening and Release Candidate (Sprint 10)
+## Phase 6 - Hardening and Release Candidate (Sprint 13)
 
 ### Scope
-- Final integrated hardening across F001-F004 outputs.
+- Final integrated hardening across F001-F005 outputs.
 
 ### Tasks
 - Run full regression/build pipeline.

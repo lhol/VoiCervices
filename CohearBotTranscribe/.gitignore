@@ -1,0 +1,10 @@
+.env
+.env.one-stop
+data/
+publish/
+dist/
+tools/ffmpeg/
+bin/
+obj/
+*.security.env
+.env.security

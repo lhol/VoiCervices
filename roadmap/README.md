@@ -17,6 +17,7 @@ Archived German working translations were moved to [attic/de/](./attic/de/).
 2. [Feature 002 - One-Drive-Docker-Install (multi-image + registry-ready)](./feature-002-one-drive-docker-install.md)
 3. [Feature 003 - One-Stop Runtime Scripts (ENV + start + optional model fetch)](./feature-003-one-stop-runtime-scripts.md)
 4. [Feature 004 - Avalonia Cross-Platform Control Center](./feature-004-avalonia-ui-control-center.md)
+5. [Feature 005 - CohearBotTranscribe (Multi-Channel Media Transcription)](./feature-005-cohear-bot-transcribe-multichannel.md)
 
 ## Next-Level Execution Backlog
 
@@ -28,6 +29,7 @@ Archived German working translations were moved to [attic/de/](./attic/de/).
 - [Feature 002 Task Checklist](./feature-002-task-checklist.md)
 - [Feature 003 Task Checklist](./feature-003-task-checklist.md)
 - [Feature 004 Task Checklist](./feature-004-task-checklist.md)
+- [Feature 005 Task Checklist](./feature-005-task-checklist.md)
 
 ## Delivery Principles
 

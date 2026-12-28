@@ -45,22 +45,22 @@
 | F003-T05 | F003 | Implement diagnostics and failure handling | ENG-3 | S6 | F003-T03, F003-T04 | done | Added runtime preflight checks (engine/context reachability, runtime deps, work-dir writability, run-time binary path checks) and explicit backend-specific errors |
 | F003-T06 | F003 | Add documentation and examples | ENG-3 | S6 | F003-T05 | done | Updated CohearMailTranscriber and project docs (README, specification, user guide, operations runbook) with one-stop usage, backend notes, and `docker-sbx` requirements |
 | F003-T07 | F003 | Validate one-command onboarding path | REL | S6 | F003-T06 | done | Local validation completed for `check/prepare` flows (Linux + Windows wrapper), command parsing/syntax checks, and status-path behavior; full fresh-machine matrix run tracked as operational follow-up |
-| F004-T01 | F004 | Define UI architecture and module boundaries | ENG-1 | S7 | F003-T07 | todo | MVVM/services/contracts |
-| F004-T02 | F004 | Bootstrap Avalonia solution and packaging | ENG-1 | S7 | F004-T01 | todo | Linux/macOS/Windows packaging |
-| F004-T03 | F004 | Implement typed ENV editor | ENG-2 | S7-S8 | F004-T02 | todo | Field validation + dropdowns |
-| F004-T04 | F004 | Implement secure credential workflow | ENG-2 | S8 | F004-T03 | todo | Encryption + key handling |
-| F004-T05 | F004 | Integrate runtime execution controls | ENG-3 | S8 | F004-T03, F004-T04 | todo | Start/stop/status/logs controls |
-| F004-T06 | F004 | Implement log viewer and troubleshooting UX | ENG-3 | S9 | F004-T05 | todo | Tail/search/export |
-| F004-T07 | F004 | Validate UX and operations end-to-end | REL | S9 | F004-T06 | todo | Multi-OS acceptance |
-| F005-T01 | F005 | Create CohearBotTranscribe baseline from MailTranscriber | ENG-1 | S10 | F004-T07 | todo | Project clone + baseline parity |
-| F005-T02 | F005 | Extract shared transcription core and adapter boundaries | ENG-1 | S10 | F005-T01 | todo | Reusable services + adapter interfaces |
-| F005-T03 | F005 | Implement channel connector contract | ENG-2 | S10-S11 | F005-T02 | todo | Canonical inbound envelope + auth lifecycle abstraction |
-| F005-T04 | F005 | Implement deterministic media normalization pipeline | ENG-2 | S11 | F005-T03 | todo | Video/audio -> mono WAV 16 kHz |
-| F005-T05 | F005 | Implement WhatsApp and Threema adapters | ENG-3 | S11-S12 | F005-T04 | todo | Inbound attachments + outbound replies |
-| F005-T06 | F005 | Implement Discord adapter | ENG-3 | S11-S12 | F005-T04 | todo | Inbound attachments + outbound replies |
-| F005-T07 | F005 | Add resilience, diagnostics, and channel isolation | REL | S12 | F005-T05, F005-T06 | todo | Correlation IDs + fault isolation |
-| F005-T08 | F005 | Streamline docs and validate end-to-end flows | REL | S12 | F005-T07 | todo | Shared docs + channel-specific appendices |
-| RC-T01 | RC | Full regression/build pipeline run | REL | S13 | F005-T08 | todo | Release candidate gate |
+| F005-T01 | F005 | Create CohearBotTranscribe baseline from MailTranscriber | ENG-1 | S7 | F003-T07 | done | Baseline clone created in `CohearBotTranscribe/` with renamed `src/CohearBotTranscribe/CohearBotTranscribe.csproj`; release build passes and one-stop prepare flow validates |
+| F005-T02 | F005 | Extract shared transcription core and adapter boundaries | ENG-1 | S7 | F005-T01 | done | Reworked CohearBotTranscribe into channel-adapter architecture (`IMessageChannelAdapter`, shared processing pipeline, shared normalization/transcription core) |
+| F005-T03 | F005 | Implement channel connector contract | ENG-2 | S7-S8 | F005-T02 | done | Implemented JSON inbox contract (`messageId`, `conversationId`, `sender`, `attachments`) with per-channel inbox/outbox/processed/failed lifecycle handling |
+| F005-T04 | F005 | Implement deterministic media normalization pipeline | ENG-2 | S8 | F005-T03 | done | Added deterministic ffmpeg normalization (`pcm_s16le`, mono, 16kHz WAV) with explicit extension controls for audio+video formats |
+| F005-T05 | F005 | Implement WhatsApp and Threema adapters | ENG-3 | S8-S9 | F005-T04 | done | Added enabled-by-config WhatsApp and Threema folder adapters with inbound media retrieval and outbound reply envelope generation |
+| F005-T06 | F005 | Implement Discord adapter | ENG-3 | S8-S9 | F005-T04 | done | Added enabled-by-config Discord folder adapter with inbound media retrieval and outbound reply envelope generation |
+| F005-T07 | F005 | Add resilience, diagnostics, and channel isolation | REL | S9 | F005-T05, F005-T06 | done | Adapter failures isolated per channel and message; loop continues across channels; structured per-message logs include adapter/message IDs |
+| F005-T08 | F005 | Streamline docs and validate end-to-end flows | REL | S9 | F005-T07 | done | Replaced CohearBotTranscribe README with channel-focused contract and operations; validated WhatsApp/Threema/Discord ingest->normalize->transcribe->reply via controlled e2e run |
+| F004-T01 | F004 | Define UI architecture and module boundaries | ENG-1 | S10 | F005-T08 | todo | MVVM/services/contracts |
+| F004-T02 | F004 | Bootstrap Avalonia solution and packaging | ENG-1 | S10 | F004-T01 | todo | Linux/macOS/Windows packaging |
+| F004-T03 | F004 | Implement typed ENV editor | ENG-2 | S10-S11 | F004-T02 | todo | Field validation + dropdowns |
+| F004-T04 | F004 | Implement secure credential workflow | ENG-2 | S11 | F004-T03 | todo | Encryption + key handling |
+| F004-T05 | F004 | Integrate runtime execution controls | ENG-3 | S11 | F004-T03, F004-T04 | todo | Start/stop/status/logs controls |
+| F004-T06 | F004 | Implement log viewer and troubleshooting UX | ENG-3 | S12 | F004-T05 | todo | Tail/search/export |
+| F004-T07 | F004 | Validate UX and operations end-to-end | REL | S12 | F004-T06 | todo | Multi-OS acceptance |
+| RC-T01 | RC | Full regression/build pipeline run | REL | S13 | F004-T07 | todo | Release candidate gate |
 | RC-T02 | RC | Security/license final re-check | SEC-LIC | S13 | RC-T01 | todo | Must pass before release tag |
 | RC-T03 | RC | Rollback/runbook validation + RC approval | REL | S13 | RC-T02 | todo | Final go/no-go |
 <!-- markdownlint-enable MD060 -->
