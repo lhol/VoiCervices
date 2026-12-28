@@ -78,7 +78,20 @@ This file defines how tasks are delegated to agents, in what order, and with wha
 8. F004 validation -> BuildValidator
 9. F004 review -> IntegrityReviewer
 
-## Wave 5 - Release Candidate
+## Wave 5 - Feature 005 CohearBotTranscribe
+
+1. F005-T01 -> TaskExecutor
+2. F005-T02 -> TaskExecutor
+3. F005-T03 -> TaskExecutor
+4. F005-T04 -> TaskExecutor
+5. F005-T05 -> TaskExecutor
+6. F005-T06 -> TaskExecutor
+7. F005-T07 -> TaskExecutor
+8. F005-T08 -> TaskExecutor
+9. F005 validation -> BuildValidator
+10. F005 review -> IntegrityReviewer
+
+## Wave 6 - Release Candidate
 
 1. RC-T01 -> BuildValidator
 2. RC-T02 -> TaskExecutor (security/license re-check execution)
@@ -107,3 +120,6 @@ Update this section as execution continues.
 - 2026-12-27: Added image refresh signal automation: scheduled/manual Trivy workflow checks rebuild-relevant HIGH/CRITICAL CVEs for runtime/base images and `renovate.json` enables Dockerfile/GitHub Actions update PRs.
 - 2026-12-27: Converted cohere-transcribe API images to base-image composition by introducing explicit base/API Dockerfiles (CPU+CUDA), adding `image_kind=base|api` flow controls to scripts/workflow, and documenting a pre-filled release runbook with exact workflow inputs.
 - 2026-12-27: Resolved and pinned release model metadata inputs for `model_set=all` runs (nano/2b ids, revisions, SHA-256 digests, and license values) in the release runbook.
+- 2026-12-28: Feature 2 status reviewed: all F002 tasks are complete except the remaining manual GitHub workflow publish-path verification step in F002-T07 (`in_progress`), which is intentionally deferred.
+- 2026-12-28: Implemented and completed Feature 3 tasks F003-T01 through F003-T07: cross-platform one-stop runtime scripts (`run-one-stop-linux.sh`, `run-one-stop-macos.sh`, `run-one-stop-windows.ps1`), profile-driven env generation (`dev/test/prod`), mapped-model bootstrap logic, backend preflight diagnostics, and one-stop docs updates.
+- 2026-12-28: Extended Feature 3 runtime contract with `status` command and updated specification, user guide, and operations runbook accordingly.

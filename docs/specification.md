@@ -75,6 +75,16 @@ Cohear Mail Transcriber polls a mail account for audio attachments, converts the
 - IMAP and SMTP certificate revocation checks remain enabled. TLS must be selected explicitly through the configured security mode.
 - The administration server binds only to `127.0.0.1`, defaults to port 5080, and exposes only main configuration and security editing endpoints on the local host.
 
+### One-stop runtime command contract
+
+- The one-stop runtime scripts (`run-one-stop-linux.sh`, `run-one-stop-macos.sh`, `run-one-stop-windows.ps1`) provide a shared command contract: `check`, `prepare`, `run`, `status`, `logs`, `stop`.
+- `check` validates runtime dependencies and connectivity for the selected backend (`docker`, `docker-sbx`, `openshell`, `podman`).
+- `prepare` generates a validated runtime env file from `.env.example` plus the selected runtime profile (`dev`, `test`, `prod`) and can bootstrap mapped models.
+- `run` performs `prepare`, re-validates runtime prerequisites, and starts the selected backend.
+- `status` reports runtime state without starting workloads (container status for compose-backed runtimes, PID/log based status for `openshell`).
+- `logs` streams runtime logs and `stop` stops runtime workloads with backend-specific behavior.
+- `docker-sbx` requires either `DOCKER_SBX_CONTEXT` or `DOCKER_SBX_HOST`, supplied by shell environment or runtime profile.
+
 ## Compatibility and Dependencies
 
 ### Runtime modes
@@ -118,6 +128,7 @@ Cohear Mail Transcriber polls a mail account for audio attachments, converts the
 - [ ] `--mode once` exits after one bounded poll and `--mode daemon` continues on its configured poll interval and schedule.
 - [ ] Local Windows and Linux execution resolve the correct OS-specific binaries, models, work directory, and state file.
 - [ ] Docker CPU and GPU Compose configurations start with the expected read-only mounts and service restrictions.
+- [ ] One-stop runtime `status` reports backend state without starting workloads.
 - [ ] The systemd unit and Windows scheduled-task wrapper execute one service instance with the required environment and logs.
 - [ ] Missing or invalid required configuration fails before mailbox processing with an actionable error.
 - [ ] `cohear` or `ffmpeg` timeout/failure produces the configured error reply and does not corrupt state or abort unrelated daemon runs.

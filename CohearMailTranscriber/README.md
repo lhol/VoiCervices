@@ -162,6 +162,50 @@ Zusätzlich wird ein Docker-Log-Stream im Work-Verzeichnis geschrieben:
 - Windows: `%LOCALAPPDATA%\CohearMailTransfer\work\cohear-mail-docker.log`
 - Linux: `~/.config/CohearMailTransfer/work/cohear-mail-docker.log`
 
+## One-stop Runtime Scripts (Feature 003 start)
+
+Erste Umsetzung für die Feature-003-Laufzeitsteuerung:
+
+- Linux: `scripts/run-one-stop-linux.sh`
+- macOS: `scripts/run-one-stop-macos.sh`
+- Windows: `scripts/run-one-stop-windows.ps1` (ruft die Bash-Variante auf)
+
+Gemeinsamer Befehlsvertrag:
+
+- `check`
+- `prepare`
+- `run`
+- `status`
+- `logs`
+- `stop`
+
+Unterstützte Backends:
+
+- `docker`
+- `docker-sbx`
+- `openshell`
+- `podman`
+
+Hinweis zu `docker-sbx`:
+
+- Setze `DOCKER_SBX_CONTEXT=<context-name>` oder `DOCKER_SBX_HOST=<docker-host-url>`
+  in deiner Shell oder im Profil (`scripts/runtime/profiles/*.env`).
+- Bei `docker-sbx` prüft `check` explizit die Erreichbarkeit des konfigurierten Contexts/Hosts.
+
+Beispiele:
+
+```bash
+./scripts/run-one-stop-linux.sh --command prepare --runtime docker --profile dev
+./scripts/run-one-stop-linux.sh --command run --runtime docker --profile dev
+./scripts/run-one-stop-linux.sh --command status --runtime docker
+./scripts/run-one-stop-linux.sh --command logs --runtime docker
+./scripts/run-one-stop-linux.sh --command stop --runtime docker
+```
+
+Profile-Presets liegen unter `scripts/runtime/profiles/` (`dev`, `test`, `prod`).
+Die Skripte generieren standardmäßig `.env.one-stop` aus `.env.example` und
+überschreiben nur profil-/laufzeitspezifische Werte.
+
 ## Systemd-Betrieb ohne Docker
 
 ```bash

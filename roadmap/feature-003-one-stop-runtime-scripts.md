@@ -18,7 +18,7 @@ Provide one-stop scripts that generate ENV files and start the selected image on
 ## Implementation Plan
 
 1. Define runtime abstraction contract:
-   - common commands: `check`, `prepare`, `run`, `logs`, `stop`
+   - common commands: `check`, `prepare`, `run`, `status`, `logs`, `stop`
 2. Create shared configuration schema:
    - profile file (JSON/YAML/ENV-based)
    - output `.env` generation with validation

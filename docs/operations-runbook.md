@@ -78,6 +78,33 @@ Set-Location CohearMailTranscriber
 
 The once-mode command must reach the mailbox, finish the single poll, and exit.
 
+## One-stop Runtime Status and Control
+
+The one-stop runtime scripts support `check`, `prepare`, `run`, `status`, `logs`, and `stop`
+across `docker`, `docker-sbx`, `openshell`, and `podman`.
+
+Standard maintenance flow:
+
+```bash
+cd CohearMailTranscriber
+./scripts/run-one-stop-linux.sh --command check --runtime docker --profile prod
+./scripts/run-one-stop-linux.sh --command status --runtime docker --profile prod
+./scripts/run-one-stop-linux.sh --command logs --runtime docker --profile prod
+./scripts/run-one-stop-linux.sh --command stop --runtime docker --profile prod
+```
+
+`status` behavior:
+
+- Compose-backed runtimes (`docker`, `docker-sbx`, `podman`) call runtime `ps`.
+- `openshell` prints PID/log based runtime status.
+
+For `docker-sbx`, set one of:
+
+- `DOCKER_SBX_CONTEXT=<context-name>`
+- `DOCKER_SBX_HOST=<docker-host-url>`
+
+These can be supplied by shell environment or runtime profile env files.
+
 ## Start Procedures
 
 ### Local daemon

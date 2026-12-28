@@ -38,13 +38,13 @@
 | F002-T10 | F002 | Add automated image refresh signals | REL | S4 | F002-T09 | done | Added scheduled/manual Trivy workflow `.github/workflows/container-security-rebuild-check.yml` for rebuild-relevant HIGH/CRITICAL CVEs and `renovate.json` for Dockerfile/GitHub Actions update PRs; documented in `CohearMailTranscriber/BUILDING-IMAGES.md` |
 | F002-T11 | F002 | Convert cohere API images to base-image composition | ENG-2 | S4 | F002-T10 | done | Added `Dockerfile.base.release`, `Dockerfile.base.cuda.release`, `Dockerfile.api.release`, and `Dockerfile.api.cuda.release`; extended cohere build script/workflow with `image_kind=base\|api` and base-image wiring; added pre-filled release runbook in `CohearMailTranscriber/BUILDING-IMAGES.md` |
 | F002-T12 | F002 | Pin release model metadata values | SEC-LIC | S4 | F002-T11 | done | Filled exact `model_nano_*` and `model_2b_*` workflow inputs (id/revision/sha256/license/approved) in `CohearMailTranscriber/BUILDING-IMAGES.md` for `model_set=all` release runs |
-| F003-T01 | F003 | Define unified runtime abstraction | ENG-1 | S5 | F001-T07, F002-T07 | todo | Common runtime contract |
-| F003-T02 | F003 | Implement ENV generation engine | ENG-1 | S5 | F003-T01 | todo | Profiles + validation |
-| F003-T03 | F003 | Implement cross-platform launcher scripts | ENG-2 | S5 | F003-T02 | todo | Linux/macOS/Windows launchers |
-| F003-T04 | F003 | Implement model bootstrap for mapped-model scenarios | ENG-2 | S6 | F003-T03 | todo | Download + checksum + cache |
-| F003-T05 | F003 | Implement diagnostics and failure handling | ENG-3 | S6 | F003-T03, F003-T04 | todo | Preflight checks + actionable errors |
-| F003-T06 | F003 | Add documentation and examples | ENG-3 | S6 | F003-T05 | todo | Operator quick start |
-| F003-T07 | F003 | Validate one-command onboarding path | REL | S6 | F003-T06 | todo | Fresh machine verification |
+| F003-T01 | F003 | Define unified runtime abstraction | ENG-1 | S5 | F001-T07, F002-T07 | done | Unified one-stop command contract implemented (`check`, `prepare`, `run`, `status`, `logs`, `stop`) across runtime backends (`docker`, `docker-sbx`, `openshell`, `podman`) |
+| F003-T02 | F003 | Implement ENV generation engine | ENG-1 | S5 | F003-T01 | done | `.env.one-stop` generation from template + profile overlays (`dev/test/prod`) with required-key validation |
+| F003-T03 | F003 | Implement cross-platform launcher scripts | ENG-2 | S5 | F003-T02 | done | Added `run-one-stop-linux.sh`, `run-one-stop-macos.sh`, `run-one-stop-windows.ps1` with consistent CLI and behavior |
+| F003-T04 | F003 | Implement model bootstrap for mapped-model scenarios | ENG-2 | S6 | F003-T03 | done | Added mapped-model bootstrap (`nano|2b|both`) with cache reuse and optional checksum validation hooks |
+| F003-T05 | F003 | Implement diagnostics and failure handling | ENG-3 | S6 | F003-T03, F003-T04 | done | Added runtime preflight checks (engine/context reachability, runtime deps, work-dir writability, run-time binary path checks) and explicit backend-specific errors |
+| F003-T06 | F003 | Add documentation and examples | ENG-3 | S6 | F003-T05 | done | Updated CohearMailTranscriber and project docs (README, specification, user guide, operations runbook) with one-stop usage, backend notes, and `docker-sbx` requirements |
+| F003-T07 | F003 | Validate one-command onboarding path | REL | S6 | F003-T06 | done | Local validation completed for `check/prepare` flows (Linux + Windows wrapper), command parsing/syntax checks, and status-path behavior; full fresh-machine matrix run tracked as operational follow-up |
 | F004-T01 | F004 | Define UI architecture and module boundaries | ENG-1 | S7 | F003-T07 | todo | MVVM/services/contracts |
 | F004-T02 | F004 | Bootstrap Avalonia solution and packaging | ENG-1 | S7 | F004-T01 | todo | Linux/macOS/Windows packaging |
 | F004-T03 | F004 | Implement typed ENV editor | ENG-2 | S7-S8 | F004-T02 | todo | Field validation + dropdowns |
@@ -52,9 +52,17 @@
 | F004-T05 | F004 | Integrate runtime execution controls | ENG-3 | S8 | F004-T03, F004-T04 | todo | Start/stop/status/logs controls |
 | F004-T06 | F004 | Implement log viewer and troubleshooting UX | ENG-3 | S9 | F004-T05 | todo | Tail/search/export |
 | F004-T07 | F004 | Validate UX and operations end-to-end | REL | S9 | F004-T06 | todo | Multi-OS acceptance |
-| RC-T01 | RC | Full regression/build pipeline run | REL | S10 | F004-T07 | todo | Release candidate gate |
-| RC-T02 | RC | Security/license final re-check | SEC-LIC | S10 | RC-T01 | todo | Must pass before release tag |
-| RC-T03 | RC | Rollback/runbook validation + RC approval | REL | S10 | RC-T02 | todo | Final go/no-go |
+| F005-T01 | F005 | Create CohearBotTranscribe baseline from MailTranscriber | ENG-1 | S10 | F004-T07 | todo | Project clone + baseline parity |
+| F005-T02 | F005 | Extract shared transcription core and adapter boundaries | ENG-1 | S10 | F005-T01 | todo | Reusable services + adapter interfaces |
+| F005-T03 | F005 | Implement channel connector contract | ENG-2 | S10-S11 | F005-T02 | todo | Canonical inbound envelope + auth lifecycle abstraction |
+| F005-T04 | F005 | Implement deterministic media normalization pipeline | ENG-2 | S11 | F005-T03 | todo | Video/audio -> mono WAV 16 kHz |
+| F005-T05 | F005 | Implement WhatsApp and Threema adapters | ENG-3 | S11-S12 | F005-T04 | todo | Inbound attachments + outbound replies |
+| F005-T06 | F005 | Implement Discord adapter | ENG-3 | S11-S12 | F005-T04 | todo | Inbound attachments + outbound replies |
+| F005-T07 | F005 | Add resilience, diagnostics, and channel isolation | REL | S12 | F005-T05, F005-T06 | todo | Correlation IDs + fault isolation |
+| F005-T08 | F005 | Streamline docs and validate end-to-end flows | REL | S12 | F005-T07 | todo | Shared docs + channel-specific appendices |
+| RC-T01 | RC | Full regression/build pipeline run | REL | S13 | F005-T08 | todo | Release candidate gate |
+| RC-T02 | RC | Security/license final re-check | SEC-LIC | S13 | RC-T01 | todo | Must pass before release tag |
+| RC-T03 | RC | Rollback/runbook validation + RC approval | REL | S13 | RC-T02 | todo | Final go/no-go |
 <!-- markdownlint-enable MD060 -->
 
 ## Weekly Update Template

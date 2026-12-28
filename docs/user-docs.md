@@ -114,6 +114,41 @@ macOS is treated as a Unix host by the runtime. Use the common variables or the
 macOS has no dedicated installer or packaging script in the current project state. Use a
 process supervisor or scheduled launch mechanism approved by the operator.
 
+### One-stop runtime script usage
+
+The project provides cross-platform one-stop runtime wrappers:
+
+- Linux: `scripts/run-one-stop-linux.sh`
+- macOS: `scripts/run-one-stop-macos.sh`
+- Windows: `scripts/run-one-stop-windows.ps1`
+
+Supported commands are:
+
+- `check`
+- `prepare`
+- `run`
+- `status`
+- `logs`
+- `stop`
+
+Typical flow:
+
+```bash
+./scripts/run-one-stop-linux.sh --command check --runtime docker --profile dev
+./scripts/run-one-stop-linux.sh --command prepare --runtime docker --profile dev
+./scripts/run-one-stop-linux.sh --command run --runtime docker --profile dev
+./scripts/run-one-stop-linux.sh --command status --runtime docker --profile dev
+./scripts/run-one-stop-linux.sh --command logs --runtime docker --profile dev
+./scripts/run-one-stop-linux.sh --command stop --runtime docker --profile dev
+```
+
+For `docker-sbx`, configure exactly one of:
+
+- `DOCKER_SBX_CONTEXT=<context-name>`
+- `DOCKER_SBX_HOST=<docker-host-url>`
+
+These can be set in the shell or in one of `scripts/runtime/profiles/*.env`.
+
 ### Docker CPU setup
 
 From `CohearMailTranscriber/`, set the host paths used by `compose.yaml`:
